@@ -10,6 +10,10 @@ function getEmbeddings(): GoogleGenerativeAIEmbeddings {
     embeddings = new GoogleGenerativeAIEmbeddings({
       apiKey: env.googleApiKey,
       model: env.geminiEmbeddingModel,
+      // generateEmbedding() below already retries 3 times. Without this, LangChain would
+      // also retry up to 6 times inside each attempt, so a Gemini outage could stall
+      // one event (and the detection that depends on it) for minutes.
+      maxRetries: 0,
     });
   }
   return embeddings;

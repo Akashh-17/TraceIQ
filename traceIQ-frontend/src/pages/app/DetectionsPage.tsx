@@ -74,6 +74,8 @@ export function DetectionsPage() {
         status:   appliedFilters.status   || undefined,
         from:     daysToFromDate(appliedFilters.dateRange),
       }),
+    // New alerts are raised in the background by the worker, so poll for them.
+    refetchInterval: 5000,
   });
 
   const updateStatusMutation = useMutation({
@@ -226,7 +228,9 @@ export function DetectionsPage() {
                       {d.supportingEventIds?.length > 0 && (
                         <>
                           <span className="text-muted">·</span>
-                          <span>{d.supportingEventIds.length} events</span>
+                          <span>
+                            {d.supportingEventIds.length} {d.supportingEventIds.length === 1 ? 'event' : 'events'}
+                          </span>
                         </>
                       )}
                     </div>

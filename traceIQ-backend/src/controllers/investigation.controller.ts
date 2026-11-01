@@ -18,7 +18,7 @@ export const investigate = async (req: Request, res: Response, next: NextFunctio
 
     const { query, actor } = investigateSchema.parse(req.body);
 
-    const report = await aiOrchestratorService.investigate(tenantId, query);
+    const report = await aiOrchestratorService.investigate(tenantId, query, actor);
 
     // Persist the completed investigation — fire and forget pattern:
     // we don't await this so the response isn't delayed by the DB write.

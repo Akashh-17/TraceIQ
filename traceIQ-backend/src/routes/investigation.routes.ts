@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { investigate, listInvestigations } from '../controllers/investigation.controller';
 import { jwtAuthMiddleware } from '../middlewares/jwtAuth.middleware';
+import { requirePermission } from '../middlewares/rbac.middleware';
+import { Permission } from '../types/rbac.types';
 import rateLimit from 'express-rate-limit';
 
 const router = Router();
@@ -17,7 +19,7 @@ const investigateLimiter = rateLimit({
 router.use(jwtAuthMiddleware);
 
 // POST /api/v1/ai/investigate — run a new AI investigation
-router.post('/', investigateLimiter, investigate);
+router.post('/', requirePermission(Permission.RUN_AI_INVESTIGATION), investigateLimiter, investigate);
 
 // GET /api/v1/ai/investigate/history — paginated list of past investigations
 router.get('/history', listInvestigations);

@@ -86,13 +86,14 @@ then switch to the demo account, which has data.
 2. **Audit Log** (1 min). Switch 24h / 7d, filter by actor, click a row to show the
    detail drawer and related events, then **Export CSV**.
 3. **Detections** (1 min). Three seeded alerts. Click **Acknowledge** to show the workflow.
-4. **Live detection** (1.5 min). Run this in PowerShell, then refresh Detections:
+4. **Live detection** (1.5 min). Keep the Detections page open and run this in PowerShell.
+   The page checks for new alerts every 5 seconds, so no refresh is needed:
 
    ```powershell
    1..5 | ForEach-Object { Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/v1/events -Headers @{ Authorization = "Bearer tk_live_finstack_999" } -ContentType "application/json" -Body (@{ actor = "mallory@finstack.com"; action = "LOGIN_FAILED"; source_service = "AUTH_SERVICE"; resource_type = "session"; resource_id = "sess_$_" } | ConvertTo-Json) }
    ```
 
-   A new HIGH alert for mallory appears within a few seconds. Narrate the flow
+   A new HIGH alert for mallory appears within about 10 seconds. Narrate the flow
    above: 202 → queue → worker → Redis sliding window → detection → webhook.
 
    Optional bulk-export alert:
@@ -103,9 +104,9 @@ then switch to the demo account, which has data.
 
 5. **Actor profile** (1 min). In the Audit Log, click one of bob's events, then click
    `bob.smith@finstack.com ↗` in the drawer: timeline (with Load more), services, top actions.
-6. **AI Investigate** (1.5 min). On Detections, open AI Investigate for bob and ask
+6. **AI Investigate** (1.5 min). On Detections, click bob's HIGH alert (the AI panel opens for bob) and ask
    *"Why did this actor trigger a MULTIPLE_FAILED_LOGINS detection?"* It takes about
-   10 seconds. While it runs, explain: the investigator agent calls tools
+   10–15 seconds. While it runs, explain: the investigator agent calls tools
    (detections, event search, semantic search, timeline), then a reporter agent
    writes a structured report. It should cite the real IP (203.0.113.45) and times.
 7. **Integration page** (30 s). "This is how a customer connects their services."

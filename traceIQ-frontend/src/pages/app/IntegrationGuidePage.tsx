@@ -236,7 +236,7 @@ export function IntegrationGuidePage() {
         <div className="flex flex-col">
           {ENDPOINTS.map(ep => (
             <div
-              key={ep.path}
+              key={`${ep.method} ${ep.path}`}
               className="flex items-start gap-4 py-4 border-b border-border last:border-b-0"
             >
               <span className={cn(

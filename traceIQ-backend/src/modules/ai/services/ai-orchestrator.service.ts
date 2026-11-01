@@ -4,17 +4,20 @@ import { env } from '../../../config/env';
 import { AppError } from '../../../middlewares/errorHandler';
 
 export class AIOrchestratorService {
-  async investigate(tenantId: string, query: string) {
+  async investigate(tenantId: string, query: string, actor?: string) {
     if (!env.googleApiKey) {
       throw new AppError('AI investigation is not configured. Set GOOGLE_API_KEY in the backend .env file.', 503);
     }
 
-    logger.info({ query }, `Starting AI Investigation for tenant ${tenantId}`);
+    logger.info({ query, actor }, `Starting AI Investigation for tenant ${tenantId}`);
+
+    // Questions like "Why did this actor..." only make sense if the model knows who "this actor" is.
+    const fullQuery = actor ? `Actor under investigation: ${actor}\n\n${query}` : query;
 
     try {
       const graph = createInvestigationGraph(tenantId);
       const finalState = await graph.invoke(
-        { tenantId, query, messages: [] } as any,
+        { tenantId, query: fullQuery, messages: [] } as any,
         { recursionLimit: 10 }
       );
 
