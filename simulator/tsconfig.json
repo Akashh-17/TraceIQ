@@ -1,6 +1,6 @@
 {
   // Only used for type-checking (Node runs the .ts files directly, by stripping types).
-  // There is no TypeScript install here on purpose; CI checks it with the backend's
+  // There is no TypeScript install here on purpose; type-check it with the backend's
   // compiler: traceIQ-backend/node_modules/.bin/tsc -p simulator
   "compilerOptions": {
     "target": "es2023",

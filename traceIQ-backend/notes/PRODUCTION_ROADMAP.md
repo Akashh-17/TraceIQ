@@ -25,7 +25,7 @@ as the original plan, not as the current state. Checked against the code:
 | 8.2 No caps on tool inputs / loops | **Done.** Tool limits are clamped (max 50 events, 20 semantic results); investigator capped at 3 turns |
 | 9.4 Composite risk score | **Dropped.** Decided against a risk score: it can't be justified without labelled data |
 | 13.4 CSV export | **Done** (CSV only; no PDF) |
-| Cross-cutting: testing / CI | **Started.** Unit tests (`npm test`) and a GitHub Actions workflow; no integration tests yet |
+| Cross-cutting: testing / CI | **Started.** Unit tests (`npm test`); no CI pipeline or integration tests yet |
 
 Since this was written the AI provider also changed from OpenAI to Google Gemini, so
 OpenAI-specific notes below (e.g. "1536-dimension embeddings") no longer apply.

@@ -230,7 +230,7 @@ Be honest. Good answers:
   slow data theft, which the current rules miss by design.
 - Semantic search compares against the latest 500 events in application code; at scale
   that should move into the database with pgvector.
-- Integration tests against a real database (today there are unit tests and CI).
+- Integration tests against a real database, run automatically on every push (today there are unit tests).
 - Detection rules defined as configuration instead of code.
 
 ## Real bugs found and fixed (good "hardest bug" stories)
