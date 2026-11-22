@@ -29,6 +29,8 @@ import { Prisma, AuditEvent } from '@prisma/client';
 // The service talks to the repository in plain domain language.
 
 export type CreateAuditEventInput = {
+  id: string;        // chosen by the API before queueing — makes the insert safe to retry
+  createdAt: Date;   // when TraceIQ received the event
   tenantId: string;
   actor: string;
   action: string;
@@ -65,9 +67,17 @@ export class EventRepository {
   // INSERT one row into audit_events.
   // Phase 5+: this method is called exclusively from the background Worker.
   // The API no longer calls this directly — events go through the BullMQ queue first.
+  //
+  // Idempotent: an upsert on the event's ID. If a retried job already saved this
+  // event, the existing row is returned unchanged ("update: {}") instead of inserting
+  // a second copy. Audit events are never modified after they are written.
   async create(input: CreateAuditEventInput): Promise<AuditEvent> {
-    return prisma.auditEvent.create({
-      data: {
+    return prisma.auditEvent.upsert({
+      where: { id: input.id },
+      update: {},
+      create: {
+        id:            input.id,
+        createdAt:     input.createdAt,
         tenantId:      input.tenantId,
         actor:         input.actor,
         action:        input.action,

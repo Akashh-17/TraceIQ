@@ -186,8 +186,11 @@ cp .env.example .env
 
 ```bash
 npm run db:migrate   # Run all Prisma migrations
-npm run db:seed      # Seed tenant + demo data
 ```
+
+There is no seed data: create a workspace by signing up in the dashboard, then send
+events with your API key — or load a realistic simulated company with the
+[simulator](../simulator/README.md).
 
 ### 4. Run the API server
 

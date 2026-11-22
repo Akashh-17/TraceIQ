@@ -65,6 +65,9 @@ model Tenant {
   // Must be globally unique — one key maps to exactly one tenant.
   apiKey    String   @unique
 
+  // IANA time zone (e.g. "Asia/Kolkata") used to judge "business hours" in detection rules.
+  timeZone  String   @default("UTC")
+
   // Automatically managed timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt       // Prisma updates this on every save

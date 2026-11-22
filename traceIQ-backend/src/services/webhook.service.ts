@@ -1,5 +1,8 @@
 import { webhookRepository } from '../models/webhook.repository';
 import { logger } from '../config/logger';
+import { env } from '../config/env';
+import { assertPublicHttpUrl } from '../utils/url-safety';
+import { AppError } from '../middlewares/errorHandler';
 
 interface DetectionPayload {
   id: string;
@@ -8,6 +11,37 @@ interface DetectionPayload {
   severity: string;
   actor: string;
   triggeredAt: Date;
+}
+
+// Rejects URLs that point at private/local networks (SSRF protection), unless a
+// developer has explicitly allowed them to test against a local receiver.
+async function checkUrl(url: string): Promise<void> {
+  if (env.allowPrivateWebhookUrls) return;
+  await assertPublicHttpUrl(url);
+}
+
+// POSTs a JSON payload to a webhook URL.
+// The URL is checked again here, not only when it was saved: a DNS name can be
+// changed later to point at a private address.
+// Redirects are refused, otherwise a public URL could redirect us to a private one.
+async function deliver(url: string, eventName: string, payload: object): Promise<Response> {
+  await checkUrl(url);
+
+  const response = await fetch(url, {
+    method:  'POST',
+    headers: {
+      'Content-Type':    'application/json',
+      'X-TraceIQ-Event': eventName,
+    },
+    body:     JSON.stringify(payload),
+    redirect: 'manual',
+    signal:   AbortSignal.timeout(5000), // 5s timeout — don't block the worker
+  });
+
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error(`Endpoint tried to redirect (${response.status}); redirects are not followed`);
+  }
+  return response;
 }
 
 export class WebhookService {
@@ -31,15 +65,7 @@ export class WebhookService {
     };
 
     try {
-      const response = await fetch(config.url, {
-        method:  'POST',
-        headers: {
-          'Content-Type':    'application/json',
-          'X-TraceIQ-Event': 'detection.created',
-        },
-        body:   JSON.stringify(payload),
-        signal: AbortSignal.timeout(5000), // 5s timeout — don't block the worker
-      });
+      const response = await deliver(config.url, 'detection.created', payload);
 
       if (!response.ok) {
         logger.warn({ tenantId, url: config.url, status: response.status }, 'Webhook returned non-2xx');
@@ -55,7 +81,12 @@ export class WebhookService {
     return webhookRepository.findByTenantId(tenantId);
   }
 
-  upsert(tenantId: string, url: string) {
+  async upsert(tenantId: string, url: string) {
+    try {
+      await checkUrl(url);
+    } catch (err) {
+      throw new AppError((err as Error).message, 400);
+    }
     return webhookRepository.upsert(tenantId, url);
   }
 
@@ -81,15 +112,7 @@ export class WebhookService {
       timestamp: new Date().toISOString(),
     };
 
-    const response = await fetch(config.url, {
-      method:  'POST',
-      headers: {
-        'Content-Type':    'application/json',
-        'X-TraceIQ-Event': 'detection.test',
-      },
-      body:   JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await deliver(config.url, 'detection.test', payload);
 
     if (!response.ok) {
       throw new Error(`Endpoint returned ${response.status} ${response.statusText}`);

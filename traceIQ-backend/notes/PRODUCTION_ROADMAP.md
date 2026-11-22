@@ -10,6 +10,29 @@ left off at Phase 6 — Redis Caching). Phases 7+ live here because they span bo
 
 ---
 
+## Current status (updated 2026-11-22)
+
+This document was written before much of Phase 7 was built, so read the sections below
+as the original plan, not as the current state. Checked against the code:
+
+| Item | Status |
+|---|---|
+| 7.1 AI tools ignore tenant scoping | **Done.** `createTools(tenantId)` builds tools per investigation; tenantId is never a tool argument |
+| 7.2 `/auth/register` joins any tenant | **Done.** Requires a logged-in admin with `MANAGE_USERS`; public signup creates a new tenant |
+| 7.3 No RBAC on AI investigate | **Done.** `requirePermission(RUN_AI_INVESTIGATION)` |
+| 7.4 Brute-force window | **Done.** Redis sorted set, updated atomically with `MULTI` |
+| 7.5 After-hours trusts caller role | **Done.** Role is looked up in the database; hours use the tenant's own time zone |
+| 8.2 No caps on tool inputs / loops | **Done.** Tool limits are clamped (max 50 events, 20 semantic results); investigator capped at 3 turns |
+| 9.4 Composite risk score | **Dropped.** Decided against a risk score: it can't be justified without labelled data |
+| 13.4 CSV export | **Done** (CSV only; no PDF) |
+| Cross-cutting: testing / CI | **Started.** Unit tests (`npm test`) and a GitHub Actions workflow; no integration tests yet |
+
+Since this was written the AI provider also changed from OpenAI to Google Gemini, so
+OpenAI-specific notes below (e.g. "1536-dimension embeddings") no longer apply.
+Everything not listed above is still open.
+
+---
+
 ## 0. How to use this document
 
 Each phase lists: **Problem → Why it matters → Fix → Files touched → Effort**.

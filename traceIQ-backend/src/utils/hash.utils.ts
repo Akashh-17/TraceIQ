@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 
 /**
- * Hashes a raw API key (e.g. "tk_live_finstack_999") using SHA-256.
+ * Hashes a raw API key (e.g. "tk_live_3f9a...") using SHA-256.
  * The resulting 64-character hex string is what is stored in the database.
  */
 export function hashApiKey(apiKey: string): string {

@@ -13,7 +13,7 @@
     },
     {
       "key": "apiKey",
-      "value": "tk_live_finstack_999",
+      "value": "YOUR_API_KEY",
       "type": "string"
     },
     {
@@ -62,7 +62,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"admin@finstack.com\",\n  \"password\": \"Admin123!\"\n}"
+          "raw": "{\n  \"email\": \"you@company.com\",\n  \"password\": \"your-password\"\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/v1/auth/login",

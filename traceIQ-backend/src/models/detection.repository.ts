@@ -9,6 +9,7 @@ export type SaveDetectionInput = {
   tenantId: string;
   supportingEventIds: string[];
   metadata?: Record<string, any>;
+  triggeredAt?: Date; // time of the triggering event; defaults to now
 };
 
 export type FindDetectionsInput = {
@@ -37,6 +38,7 @@ export class DetectionRepository {
         supportingEventIds: data.supportingEventIds,
         metadata: data.metadata || {},
         status: 'OPEN',
+        ...(data.triggeredAt && { triggeredAt: data.triggeredAt }),
       }
     });
   }

@@ -10,4 +10,3 @@ npm-debug.log*
 README.md
 benchmarks
 scripts
-prisma/seed.ts

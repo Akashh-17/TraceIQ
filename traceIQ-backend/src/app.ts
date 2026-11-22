@@ -5,7 +5,7 @@ import { env, isDev } from "./config/env";
 import { logger } from "./config/logger";
 import { prisma } from "./config/prisma";
 import healthRouter from "./routes/health";
-import eventsRouter from "./routes/events.route";
+import eventsRouter from "./routes/events.route";     
 import dashboardRouter from "./routes/dashboard.route";
 import authRouter from "./routes/auth.routes";
 import investigationRoutes from './routes/investigation.routes';
@@ -14,6 +14,7 @@ import actorsRoutes from './routes/actors.routes';
 import usersRoutes from './routes/users.routes';
 import apiKeysRoutes from './routes/apikeys.routes';
 import webhookRoutes from './routes/webhook.routes';
+import workspaceRoutes from './routes/workspace.routes';
 import { notFoundHandler, globalErrorHandler } from "./middlewares/errorHandler";
 import cookieParser from "cookie-parser";
 
@@ -36,6 +37,10 @@ app.use(cors({
   credentials: true,
 }));
 
+// A batch of 500 events is bigger than the default 100 KB body limit, so only the batch
+// route gets a larger one. It runs first; the general parser below then sees the body
+// is already parsed and skips it.
+app.use("/api/v1/events/batch", express.json({ limit: "2mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -50,6 +55,7 @@ app.use('/api/v1/actors', actorsRoutes);
 app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/api-keys', apiKeysRoutes);
 app.use('/api/v1/webhooks', webhookRoutes);
+app.use('/api/v1/workspace', workspaceRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);

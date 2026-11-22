@@ -23,7 +23,9 @@ export function SignupPage() {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/api/v1/auth/signup', { companyName, email, password });
+      // The browser's time zone becomes the workspace's, so "business hours" alerts fit the company.
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const { data } = await api.post('/api/v1/auth/signup', { companyName, email, password, timeZone });
       qc.clear();
       setAuth(data.data.accessToken, data.data.user);
       setApiKey(data.data.tenant.apiKey);

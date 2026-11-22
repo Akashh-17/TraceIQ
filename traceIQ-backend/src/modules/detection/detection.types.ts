@@ -10,14 +10,16 @@ export interface AuditEventJobData {
   resourceId: string;
   sourceService: string;
   metadata?: Record<string, any>;
-  id?: string; // The generated event ID
+  id?: string;        // The generated event ID
+  occurredAt?: Date;  // When TraceIQ received the event — rules judge time by this, not "now"
 }
 
 export interface DetectionContext {
   redisClient: Redis;
   tenantId: string;
   actor: string;
-  eventId: string; // The ID of the event currently being processed
+  eventId: string;   // The ID of the event currently being processed
+  occurredAt: Date;  // The event's timestamp
 }
 
 export interface TriggerResult {
@@ -27,6 +29,10 @@ export interface TriggerResult {
   actor: string;
   supportingEventIds: string[];
   metadata?: Record<string, any>;
+  // After an alert, the same rule stays quiet for this actor until the cooldown ends,
+  // so one attack produces one alert instead of dozens. The engine manages the key.
+  cooldownKey: string;
+  cooldownSeconds: number;
 }
 
 export interface DetectionRule {

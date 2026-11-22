@@ -8,6 +8,8 @@ import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '.
 import { RegisterUserDto, LoginUserDto, SignupDto } from '../types/auth.types';
 import { rolePermissionsMap } from '../types/rbac.types';
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
+import { hashApiKey } from '../utils/hash.utils';
 
 /**
  * Hashes a refresh token for safe database storage.
@@ -189,7 +191,7 @@ class AuthService {
   }
 
   /**
-   * Creates a brand new tenant + first TENANT_ADMIN user in one transaction.
+   * Creates a brand new tenant + first TENANT_ADMIN user + login session in one transaction.
    * Returns a full auth session so the user lands on the dashboard immediately.
    * The raw API key is returned once here — it's never retrievable again.
    */
@@ -204,22 +206,49 @@ class AuthService {
     // Format: tk_live_<32 random hex chars>
     const rawApiKey = `tk_live_${crypto.randomBytes(16).toString('hex')}`;
 
-    // 3. Create the tenant (repository hashes the key before storing)
-    const tenant = await tenantRepository.create({
-      name: data.companyName,
-      apiKey: rawApiKey,
-    });
-
-    // 4. Create the first user as TENANT_ADMIN
+    // Slow work (bcrypt) happens before the transaction, so it isn't held open.
     const passwordHash = await hashPassword(data.password);
-    const user = await userRepository.createWithRole(
-      data.email,
-      passwordHash,
-      tenant.id,
-      'TENANT_ADMIN'
-    );
 
-    // 5. Issue a full auth session (same as login)
+    // 3–5. Create the tenant, its first TENANT_ADMIN user and the login session in ONE
+    // transaction: either all three rows are saved, or none are. Without this, a
+    // failure half-way (e.g. the user insert) would leave an empty tenant behind.
+    let result;
+    try {
+      result = await prisma.$transaction(async tx => {
+        const tenant = await tx.tenant.create({
+          data: {
+            name: data.companyName,
+            apiKey: hashApiKey(rawApiKey), // only the hash is stored
+            ...(data.timeZone && { timeZone: data.timeZone }),
+          },
+        });
+
+        const user = await tx.user.create({
+          data: { email: data.email, password: passwordHash, tenantId: tenant.id, role: 'TENANT_ADMIN' },
+        });
+
+        const refreshToken = generateRefreshToken(user.id);
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 30);
+
+        await tx.refreshSession.create({
+          data: { userId: user.id, hashedToken: hashRefreshToken(refreshToken), expiresAt, deviceName },
+        });
+
+        return { tenant, user, refreshToken };
+      });
+    } catch (err) {
+      // Two signups with the same email at the same moment both pass the check in
+      // step 1; the database's unique constraint stops the second one here (P2002).
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError('An account with this email already exists', 400);
+      }
+      throw err;
+    }
+
+    const { tenant, user, refreshToken } = result;
+
+    // Issue the access token (same as login)
     const userPermissions = rolePermissionsMap[user.role] || [];
 
     const accessToken = generateAccessToken({
@@ -228,14 +257,6 @@ class AuthService {
       role: user.role,
       permissions: userPermissions,
     });
-
-    const refreshToken = generateRefreshToken(user.id);
-    const hashedToken = hashRefreshToken(refreshToken);
-
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 30);
-
-    await refreshSessionRepository.createSession(user.id, hashedToken, expiresAt, deviceName);
 
     return {
       accessToken,

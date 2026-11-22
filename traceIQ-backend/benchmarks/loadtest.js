@@ -2,8 +2,13 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { randomIntBetween, randomItem } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 
-// The FinStack test API key (raw) which hashes correctly via our middleware
-const API_KEY = 'tk_live_finstack_999';
+// Your workspace's API key, from the environment (k6 passes OS environment variables
+// through __ENV), e.g. $env:API_KEY = "tk_live_..." before running.
+const API_KEY = __ENV.API_KEY;
+
+if (!API_KEY) {
+  throw new Error('API_KEY environment variable is required (your workspace API key, tk_live_...).');
+}
 
 // Zod-compliant configurations
 const ACTIONS = [

@@ -191,7 +191,7 @@ export function DetectionsPage() {
               </li>
               <li className="font-mono text-[12px] text-secondary">
                 <strong className="text-sev-low">AFTER_HOURS_ADMIN_ACTIVITY</strong>
-                {' (LOW) — Admin activity before 08:00 or after 18:59'}
+                {' (LOW) — Admin activity before 08:00 or after 18:59 (workspace time zone)'}
               </li>
             </ul>
           </div>

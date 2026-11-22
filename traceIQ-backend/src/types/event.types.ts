@@ -9,6 +9,13 @@
 // You never write a separate interface for the same shape.
 
 import { z } from 'zod/v4';
+import { env } from '../config/env';
+
+// Small allowance for the sender's clock being slightly ahead of ours.
+const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+// The largest number of events accepted in one batch request.
+export const MAX_BATCH_SIZE = 500;
 
 export const CreateEventSchema = z.object({
   // Valid: "admin@company.com" | Invalid: "admin", "admin@"
@@ -44,6 +51,31 @@ export const CreateEventSchema = z.object({
       /^[A-Z][A-Z0-9_]*$/,
       'source_service must be uppercase letters, numbers, and underscores only (e.g. AUTH_SERVICE)'
     ),
+
+  // Optional: when the action actually happened, as an ISO 8601 timestamp
+  // (e.g. "2026-11-20T09:15:00Z"). Lets a customer send events late or import history.
+  // If omitted, the event is timed at the moment TraceIQ receives it.
+  occurred_at: z
+    .iso.datetime({ offset: true, error: 'occurred_at must be an ISO 8601 timestamp, e.g. 2026-11-20T09:15:00Z' })
+    .refine(
+      value => new Date(value).getTime() <= Date.now() + MAX_CLOCK_SKEW_MS,
+      'occurred_at cannot be in the future'
+    )
+    .refine(
+      value => new Date(value).getTime() >= Date.now() - env.maxEventAgeDays * 24 * 60 * 60 * 1000,
+      `occurred_at cannot be more than ${env.maxEventAgeDays} days in the past`
+    )
+    .optional(),
+});
+
+// Batch body: { "events": [ ...up to 500 events... ] }.
+// Each event is validated separately (see the controller), so one bad event
+// doesn't reject the other 499.
+export const CreateEventBatchSchema = z.object({
+  events: z
+    .array(z.unknown(), { error: 'events must be an array' })
+    .min(1, 'events cannot be empty')
+    .max(MAX_BATCH_SIZE, `A batch can contain at most ${MAX_BATCH_SIZE} events`),
 });
 
 // z.infer extracts the TypeScript type FROM the schema.

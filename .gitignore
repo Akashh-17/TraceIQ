@@ -11,6 +11,9 @@ dist-ssr/
 .env.*
 !.env.example
 
+# Generated simulator datasets (large, and rebuilt exactly from a seed in seconds)
+simulator/data/
+
 # Logs
 logs/
 *.log

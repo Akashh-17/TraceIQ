@@ -33,6 +33,11 @@ export class TenantRepository {
     return prisma.tenant.findUnique({ where: { id } });
   }
 
+  // UPDATE TIME ZONE — used by the workspace settings page
+  async updateTimeZone(id: string, timeZone: string): Promise<Tenant> {
+    return prisma.tenant.update({ where: { id }, data: { timeZone } });
+  }
+
   // CREATE — register a new tenant
   //
   // Used by: Admin API / onboarding flow (Phase 5+)

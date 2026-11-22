@@ -45,7 +45,7 @@ function buildSnippets(apiKey: string, base: string) {
   }),
 });
 const { data } = await res.json();
-// data → { queued: true }`,
+// data → { queued: true, eventId: '…' }`,
 
     python: `import httpx
 
@@ -64,12 +64,13 @@ r = httpx.post(
         'metadata': {'recordsCount': 500},
     },
 )
-print(r.json())  # {'data': {'queued': True}}`,
+print(r.json())  # {'data': {'queued': True, 'eventId': '…'}}`,
   };
 }
 
 const ENDPOINTS = [
   { method: 'POST', path: '/api/v1/events',          desc: 'Ingest an audit event (async, returns 202)'           },
+  { method: 'POST', path: '/api/v1/events/batch',    desc: 'Ingest up to 500 events at once — { "events": [ … ] }' },
   { method: 'GET',  path: '/api/v1/events',          desc: 'Query events — ?actor= &action= &from= &limit=&cursor=' },
   { method: 'GET',  path: '/api/v1/events/export',   desc: 'Export filtered events as a CSV download'             },
   { method: 'GET',  path: '/api/v1/detections',      desc: 'List security detections — ?severity= &status='       },
@@ -220,6 +221,15 @@ export function IntegrationGuidePage() {
             {snippets[activeTab]}
           </pre>
         </div>
+
+        <p className="mt-2 font-mono text-[11px] text-muted">
+          Optional: add <code className="text-secondary">"occurred_at": "2026-11-20T09:15:00Z"</code> to
+          record when the action happened (up to 90 days back by default). Without it, the event is timed on arrival.
+        </p>
+        <p className="mt-2 font-mono text-[11px] text-muted">
+          If the API answers <code className="text-secondary">503</code>, it is busy: wait the number of seconds in
+          the <code className="text-secondary">Retry-After</code> header and send the same request again. Nothing was stored.
+        </p>
 
         {!liveKey && (
           <p className="mt-2 font-mono text-[11px] text-muted">

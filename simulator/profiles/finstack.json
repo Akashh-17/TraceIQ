@@ -1,0 +1,20 @@
+{
+  "company": "FinStack",
+  "domain": "finstack.com",
+  "timeZone": "Asia/Kolkata",
+  "officeNetwork": "10.20",
+  "teams": [
+    { "role": "ENGINEER",   "count": 50, "workHours": [10, 19] },
+    { "role": "FINANCE",    "count": 35, "workHours": [9, 18] },
+    { "role": "SUPPORT",    "count": 45, "workHours": [8, 17] },
+    { "role": "COMPLIANCE", "count": 12, "workHours": [9, 18] },
+    { "role": "IT_ADMIN",   "count": 8,  "workHours": [9, 18] }
+  ],
+  "incidentsPer30Days": {
+    "bruteForce": 3,
+    "credentialStuffing": 1,
+    "bulkExport": 2,
+    "afterHoursAdmin": 2,
+    "slowExfiltration": 1
+  }
+}

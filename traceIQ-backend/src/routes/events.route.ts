@@ -32,6 +32,7 @@ const router = Router();
 
 // ── Write ──────────────────────────────────────────────────────────────────────
 router.post('/', authMiddleware, eventsController.ingestEvent);
+router.post('/batch', authMiddleware, eventsController.ingestBatch); // up to 500 events per request
 
 // ── Read: specific fixed paths FIRST ──────────────────────────────────────────
 // Phase 6: Cache-Aside — Controller checks Redis first, falls back to PostgreSQL.

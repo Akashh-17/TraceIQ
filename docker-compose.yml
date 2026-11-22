@@ -7,7 +7,8 @@ services:
     environment:
       POSTGRES_DB: traceiq
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      # No default on purpose: Compose refuses to start until a password is set in .env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,6 +19,12 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Redis holds the BullMQ queue. Append-only persistence writes every change to disk,
+    # and the volume keeps that file when the container is recreated, so queued events
+    # survive a restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,9 +40,10 @@ services:
       - .env
     environment:
       # These override the .env values so containers talk to each other by service name
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/traceiq
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/traceiq
       REDIS_URL: redis://redis:6379
-      CORS_ORIGIN: http://localhost:3001
+      # The address users open the dashboard at (must match VITE_API_URL's host setup)
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001}
       NODE_ENV: production
     ports:
       - "3000:3000"
@@ -53,7 +61,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/traceiq
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/traceiq
       REDIS_URL: redis://redis:6379
       NODE_ENV: production
     depends_on:
@@ -69,8 +77,9 @@ services:
     build:
       context: ./traceIQ-frontend
       args:
-        # The browser calls this URL — must be reachable from the user's machine
-        VITE_API_URL: http://localhost:3000
+        # The browser calls this URL, so it must be reachable from the user's machine.
+        # Set VITE_API_URL in .env when deploying (e.g. https://api.example.com).
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
     ports:
       - "3001:80"
     depends_on:
@@ -79,3 +88,4 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:

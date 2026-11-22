@@ -41,6 +41,26 @@ export const env = {
 
   // CORS — the origin the frontend is served from
   corsOrigin: process.env["CORS_ORIGIN"] ?? "http://localhost:5173",
+
+  // Ingestion — customers may send events that happened in the past (occurred_at),
+  // e.g. when replaying history or flushing a buffer. Older than this is rejected.
+  maxEventAgeDays: parseInt(process.env["MAX_EVENT_AGE_DAYS"] ?? "90", 10),
+
+  // Only events that are at most this old when the worker processes them get a Gemini
+  // embedding — i.e. live traffic. A historical import is not embedded: the free tier
+  // can't embed tens of thousands of events, and semantic search looks at recent events.
+  embedMaxAgeMinutes: parseInt(process.env["EMBED_MAX_AGE_MINUTES"] ?? "60", 10),
+
+  // Backpressure: when this many events are already waiting in the queue, ingestion
+  // answers 503 + Retry-After so senders slow down instead of filling up Redis.
+  maxQueueBacklog: parseInt(process.env["MAX_QUEUE_BACKLOG"] ?? "20000", 10),
+
+  // How many events the worker processes in parallel.
+  workerConcurrency: parseInt(process.env["WORKER_CONCURRENCY"] ?? "5", 10),
+
+  // Webhooks may only target public internet addresses (SSRF protection).
+  // Set to "true" only on a developer machine, to test with a local receiver.
+  allowPrivateWebhookUrls: process.env["ALLOW_PRIVATE_WEBHOOK_URLS"] === "true",
 } as const;
 
 // Helper flags for environment-specific logic

@@ -31,14 +31,17 @@ import { Prisma } from '@prisma/client';
 import { workerLogger } from '../config/logger';
 import { embeddingService } from '../modules/ai/embedding.service';
 import { DetectionEngine } from '../modules/detection/detection.engine';
+import { env } from '../config/env';
 
-// The detection rules need a real ioredis client (zadd, get, setex...).
+// The detection rules need a real ioredis client (multi, zadd, eval...).
 // redisConnection is only BullMQ's connection *options*, not a client.
 const detectionEngine = new DetectionEngine(redisClient);
 
 // The shape of data we expect inside every job.
 // Must match exactly what EventsService pushes into the queue.
 interface AuditEventJobData {
+  eventId:       string;
+  occurredAt:    string; // ISO timestamp: when the action happened (set by the API)
   tenantId:      string;
   actor:         string;
   action:        string;
@@ -52,20 +55,34 @@ interface AuditEventJobData {
 // If this throws, BullMQ marks the job as failed and schedules a retry.
 // If this returns, BullMQ marks the job as completed.
 async function processAuditEvent(job: Job<AuditEventJobData>): Promise<void> {
-  const { tenantId, actor, action, resourceType, resourceId, sourceService, metadata } = job.data;
+  const { eventId, occurredAt, tenantId, actor, action, resourceType, resourceId, sourceService, metadata } = job.data;
 
   workerLogger.info(
     { jobId: job.id, action, actor, tenantId },
     'Processing job'
   );
 
+  const eventTime = new Date(occurredAt);
+
   // Operational RAG: Generate Natural Language and Embedding
   const nlRepresentation = embeddingService.generateNaturalLanguageRepresentation({
     actor, action, resourceType, resourceId, sourceService, metadata
   });
-  const embedding = await embeddingService.generateEmbedding(nlRepresentation);
 
+  // Only live events are embedded (at most EMBED_MAX_AGE_MINUTES old). Semantic search
+  // looks at recent activity, and embedding a large historical import would use up
+  // Gemini's free quota and slow the import to a crawl. Older events are still saved
+  // and fully searchable by filters.
+  const embedCutoff = Date.now() - env.embedMaxAgeMinutes * 60 * 1000;
+  const embedding = eventTime.getTime() >= embedCutoff
+    ? await embeddingService.generateEmbedding(nlRepresentation)
+    : [];
+
+  // Safe to retry: saving uses the ID fixed by the API, so a retried job finds the
+  // row from its earlier attempt instead of inserting a duplicate.
   const savedEvent = await eventRepository.create({
+    id: eventId,
+    createdAt: eventTime,
     tenantId,
     actor,
     action,
@@ -78,9 +95,12 @@ async function processAuditEvent(job: Job<AuditEventJobData>): Promise<void> {
   });
 
   // Run the Deterministic Detection Engine
+  // On a retry this runs again for the same event. That is safe: every rule has a
+  // cooldown, and the brute-force window stores each event ID only once.
   await detectionEngine.runDetections({
     ...job.data,
-    id: savedEvent.id
+    id: savedEvent.id,
+    occurredAt: savedEvent.createdAt,
   });
 
   // Cache Invalidation — critical step.
@@ -103,7 +123,7 @@ export const eventsWorker = new Worker<AuditEventJobData>(
   processAuditEvent,
   {
     connection: redisConnection,
-    concurrency: 5, // Process up to 5 jobs simultaneously
+    concurrency: env.workerConcurrency, // jobs processed in parallel (WORKER_CONCURRENCY, default 5)
   }
 );
 

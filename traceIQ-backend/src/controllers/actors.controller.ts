@@ -14,7 +14,7 @@ export class ActorsController {
       if (!actorEmail) throw new AppError('Actor email is required', 400);
 
       // Run all queries in parallel — no need to wait serially
-      const [totalEvents, servicesRaw, detectionsRaw, firstLast, topActionsRaw, recentEvents] =
+      const [totalEvents, servicesRaw, detectionsRaw, firstLast, topActionsRaw, recentEvents, distinctActions] =
         await Promise.all([
           // Total event count
           prisma.auditEvent.count({
@@ -52,6 +52,12 @@ export class ActorsController {
             orderBy: { createdAt: 'desc' },
             take: 5,
           }),
+          // Every distinct action type (not just the top 5) for the "Unique Actions" count
+          prisma.auditEvent.findMany({
+            where: { tenantId, actor: actorEmail },
+            select: { action: true },
+            distinct: ['action'],
+          }),
         ]);
 
       if (totalEvents === 0) {
@@ -67,7 +73,7 @@ export class ActorsController {
         services: servicesRaw.map(s => s.sourceService),
         totalDetections: detectionsRaw.length,
         // Fields the frontend ActorProfilePage expects
-        uniqueActions: topActionsRaw.length, // count of distinct action types
+        uniqueActions: distinctActions.length,
         recentEvents,
         topActions: topActionsRaw.map(a => ({
           action: a.action,

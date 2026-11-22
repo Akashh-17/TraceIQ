@@ -11,13 +11,24 @@
 //          getEventById returns 404 if not found or not owned by tenant.
 
 import { Request, Response, NextFunction } from 'express';
-import { CreateEventSchema } from '../types/event.types';
+import { CreateEventSchema, CreateEventBatchSchema, CreateEventDto } from '../types/event.types';
 import { EventQuerySchema } from '../types/query.types';
 import { eventsService } from '../services/events.service';
 import { queryService } from '../services/query.service';
 import { ApiResponse } from '../types/common.types';
 import { cacheService } from '../services/cache.service';
 import { eventRepository } from '../models/event.repository';
+
+// 503 + Retry-After: the standard HTTP way to say "busy, try again in N seconds".
+// Nothing from the request was stored, so resending it later is safe.
+const RETRY_AFTER_SECONDS = 5;
+function sendQueueFull(res: Response): void {
+  res.setHeader('Retry-After', String(RETRY_AFTER_SECONDS));
+  res.status(503).json({
+    success: false,
+    message: `Ingestion queue is full — retry in ${RETRY_AFTER_SECONDS} seconds. No events from this request were stored.`,
+  });
+}
 
 export class EventsController {
 
@@ -47,9 +58,15 @@ export class EventsController {
       // If the API key was invalid, authMiddleware would have thrown a 401
       // and this controller code would never even execute.
       const tenantId = req.tenant.id;
+
+      if (!(await eventsService.queueHasRoomFor(1))) {
+        sendQueueFull(res);
+        return;
+      }
+
       const data = await eventsService.createEvent(result.data, tenantId);
 
-      const response: ApiResponse<{ queued: boolean }> = {
+      const response: ApiResponse<{ queued: boolean; eventId: string }> = {
         success: true,
         data,
         message: 'Event accepted for processing',
@@ -62,6 +79,67 @@ export class EventsController {
 
     } catch (err) {
       next(err); // passes to globalErrorHandler in errorHandler.ts
+    }
+  };
+
+  // POST /api/v1/events/batch — ingest up to 500 events in one request.
+  //
+  // Each event is validated on its own: valid events are queued, invalid ones are
+  // reported back with their position in the array, so the sender knows exactly
+  // which ones to fix. Only if NO event is valid does the request fail with 400.
+  ingestBatch = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const body = CreateEventBatchSchema.safeParse(req.body);
+      if (!body.success) {
+        res.status(400).json({ success: false, message: body.error.issues[0]?.message ?? 'Invalid batch' });
+        return;
+      }
+
+      const valid: CreateEventDto[] = [];
+      const rejected: { index: number; errors: { field: string; message: string }[] }[] = [];
+
+      body.data.events.forEach((event, index) => {
+        const result = CreateEventSchema.safeParse(event);
+        if (result.success) {
+          valid.push(result.data);
+        } else {
+          rejected.push({
+            index,
+            errors: result.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message })),
+          });
+        }
+      });
+
+      if (valid.length === 0) {
+        res.status(400).json({ success: false, message: 'No valid events in the batch', data: { accepted: 0, rejected } });
+        return;
+      }
+
+      // All or nothing: either the whole batch fits in the queue or none of it is taken,
+      // so the sender can simply resend the same batch after waiting.
+      if (!(await eventsService.queueHasRoomFor(valid.length))) {
+        sendQueueFull(res);
+        return;
+      }
+
+      const eventIds = await eventsService.createEvents(valid, req.tenant.id);
+
+      const response: ApiResponse<{ accepted: number; eventIds: string[]; rejected: typeof rejected }> = {
+        success: true,
+        data: { accepted: eventIds.length, eventIds, rejected },
+        message: rejected.length === 0
+          ? `${eventIds.length} events accepted for processing`
+          : `${eventIds.length} events accepted, ${rejected.length} rejected`,
+      };
+
+      // 202 Accepted — same meaning as the single-event endpoint.
+      res.status(202).json(response);
+    } catch (err) {
+      next(err);
     }
   };
 

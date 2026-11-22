@@ -1,0 +1,17 @@
+{
+  "name": "traceiq-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulates a company's services sending audit events to TraceIQ. No dependencies: runs TypeScript directly on Node 24.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "generate": "node src/generate.ts",
+    "backfill": "node src/backfill.ts",
+    "live": "node src/live.ts",
+    "attack": "node src/attack.ts",
+    "test": "node --test \"test/**/*.test.ts\""
+  }
+}

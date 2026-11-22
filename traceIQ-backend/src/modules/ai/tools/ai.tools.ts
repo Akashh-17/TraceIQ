@@ -17,6 +17,19 @@ function cosineSimilarity(vecA: number[], vecB: number[]): number {
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+// Upper bounds for what the AI may ask for. The model chooses `limit` itself, so
+// without a cap it could request thousands of rows — slow queries, and a prompt too
+// big for the model's context window.
+const MAX_EVENTS = 50;
+const MAX_SEMANTIC_RESULTS = 20;
+
+// Turns the model's requested limit into a safe whole number between 1 and max.
+// (Enforced in code rather than in the schema, so it holds whatever the model sends.)
+export function clampLimit(limit: number | undefined, fallback: number, max: number): number {
+  if (limit === undefined || !Number.isFinite(limit)) return fallback;
+  return Math.min(Math.max(Math.trunc(limit), 1), max);
+}
+
 /**
  * Creates tenant-scoped tools for a single investigation.
  * tenantId is closed over — the LLM can never supply or override it.
@@ -49,7 +62,7 @@ export function createTools(tenantId: string) {
           ...(action && { action }),
         },
         orderBy: { createdAt: 'desc' },
-        take: limit || 20,
+        take: clampLimit(limit, 20, MAX_EVENTS),
       });
       const cleanEvents = events.map((e) => {
         const { embedding, ...rest } = e as any;
@@ -63,7 +76,7 @@ export function createTools(tenantId: string) {
       schema: z.object({
         actor: z.string().optional().describe('Filter by actor (email or ID)'),
         action: z.string().optional().describe('Filter by action name (e.g. LOGIN_FAILED)'),
-        limit: z.number().optional().describe('Max number of events to return'),
+        limit: z.number().optional().describe(`Max number of events to return (up to ${MAX_EVENTS})`),
       }),
     }
   );
@@ -90,7 +103,7 @@ export function createTools(tenantId: string) {
 
       scoredEvents.sort((a, b) => b.score - a.score);
 
-      const results = scoredEvents.slice(0, limit || 5).map(({ event, score }) => {
+      const results = scoredEvents.slice(0, clampLimit(limit, 5, MAX_SEMANTIC_RESULTS)).map(({ event, score }) => {
         const { embedding, ...rest } = event as any;
         return { ...rest, similarityScore: score };
       });
@@ -102,18 +115,22 @@ export function createTools(tenantId: string) {
       description: 'Performs an AI semantic search (RAG) to find events related to a fuzzy concept (e.g. "unauthorized access").',
       schema: z.object({
         concept: z.string().describe('The natural language concept to search for'),
-        limit: z.number().optional().describe('Max number of events to return'),
+        limit: z.number().optional().describe(`Max number of events to return (up to ${MAX_SEMANTIC_RESULTS})`),
       }),
     }
   );
 
   const getTimelineTool = tool(
     async ({ actor, limit }) => {
+      // Fetch the NEWEST events (desc + take), then flip them into time order.
+      // Sorting ascending with take would return the actor's oldest events instead,
+      // which for an investigation means weeks-old activity rather than the incident.
       const events = await prisma.auditEvent.findMany({
         where: { tenantId, actor },
-        orderBy: { createdAt: 'asc' },
-        take: limit || 20,
+        orderBy: { createdAt: 'desc' },
+        take: clampLimit(limit, 20, MAX_EVENTS),
       });
+      events.reverse();
       const cleanEvents = events.map((e) => {
         const { embedding, ...rest } = e as any;
         return rest;
@@ -125,7 +142,7 @@ export function createTools(tenantId: string) {
       description: 'Gets chronological audit events for an actor to build a historical timeline.',
       schema: z.object({
         actor: z.string().describe('The email or ID of the actor'),
-        limit: z.number().optional().describe('Max events to return'),
+        limit: z.number().optional().describe(`Max events to return (up to ${MAX_EVENTS})`),
       }),
     }
   );

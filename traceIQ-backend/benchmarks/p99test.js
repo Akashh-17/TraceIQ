@@ -18,7 +18,7 @@ import http from 'k6/http';
 import { check } from 'k6';
 import { randomIntBetween, randomItem } from 'https://jslib.k6.io/k6-utils/1.2.0/index.js';
 
-// The API key must be passed via environment variable (e.g., -e API_KEY=xxx)
+// The API key comes from the environment (an OS variable or -e API_KEY=tk_live_...)
 const API_KEY = __ENV.API_KEY;
 
 if (!API_KEY) {

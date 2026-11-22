@@ -135,7 +135,7 @@ function CodeCard() {
 export function LandingPage() {
   const navigate = useNavigate();
   const goSignup = () => navigate('/signup');
-  const goDemo   = () => navigate('/login', { state: { demo: true } });
+  const goLogin  = () => navigate('/login');
 
   return (
     <div className="min-h-screen bg-[#050507] text-white font-sans scroll-smooth">
@@ -150,7 +150,7 @@ export function LandingPage() {
             <a href="#api" className="text-zinc-400 hover:text-white hover:no-underline transition-colors">API</a>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
-            <button onClick={() => navigate('/login')} className={cn('text-[14px] text-zinc-300 hover:text-white transition-colors px-2', focusRing)}>
+            <button onClick={goLogin} className={cn('text-[14px] text-zinc-300 hover:text-white transition-colors px-2', focusRing)}>
               Sign in
             </button>
             <button onClick={goSignup} className={cn('h-9 px-4 rounded-full text-[14px] font-medium text-white border border-violet-400/50 hover:bg-violet-500/10 transition', focusRing)}>
@@ -189,8 +189,8 @@ export function LandingPage() {
             <button onClick={goSignup} className={primaryBtn}>
               Create a workspace <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
-            <button onClick={goDemo} className={ghostBtn}>
-              Try the demo
+            <button onClick={goLogin} className={ghostBtn}>
+              Sign in
             </button>
           </div>
 
@@ -268,13 +268,13 @@ export function LandingPage() {
             See it on your own events
           </h2>
           <p className="mt-5 text-[17px] text-zinc-400">
-            Set up a workspace in under a minute, or look around the demo company first.
+            Set up a workspace in under a minute and connect your services with one API call.
           </p>
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <button onClick={goSignup} className={cn('inline-flex items-center gap-2 h-11 px-6 rounded-full bg-white text-[15px] font-medium text-black hover:bg-zinc-200 transition', focusRing)}>
               Create a workspace <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
-            <button onClick={goDemo} className={ghostBtn}>Try the demo</button>
+            <button onClick={goLogin} className={ghostBtn}>Sign in</button>
           </div>
         </div>
       </section>
