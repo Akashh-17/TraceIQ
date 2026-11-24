@@ -44,6 +44,21 @@ export class DetectionController {
     }
   };
 
+  // GET /api/v1/detections/summary — counts per severity and status
+  summary = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const tenantId = req.user?.tenantId || req.tenant?.id;
+      if (!tenantId) {
+        res.status(401).json({ success: false, message: 'Tenant context missing' });
+        return;
+      }
+      const counts = await detectionService.summary(tenantId);
+      res.status(200).json({ success: true, data: counts });
+    } catch (err) {
+      next(err);
+    }
+  };
+
   // PATCH /api/v1/detections/:id/status
   updateStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

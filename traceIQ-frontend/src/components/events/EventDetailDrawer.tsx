@@ -1,28 +1,46 @@
+import { useEffect, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, Sparkles, X } from 'lucide-react';
 import { eventsApi } from '../../api/events.api';
+import { useAiPanel } from '../../store/ai.store';
+import { useAuthStore } from '../../store/auth.store';
+import { canRunAi } from '@/lib/permissions';
 import { ActionBadge } from '../shared/Badges';
 import { RelativeTime } from '../shared/RelativeTime';
 import { CopyButton } from '../shared/CopyButton';
+import { Loading } from '../ui/Section';
+import { button } from '../ui/styles';
+import { cn } from '@/lib/utils';
 
 interface DrawerProps {
   eventId: string | null;
   onClose: () => void;
 }
 
-function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-border last:border-b-0">
-      <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted w-20 shrink-0 pt-0.5">
-        {label}
-      </span>
-      <div className="text-[13px] text-primary font-sans">{children}</div>
+    <div className="flex items-start gap-4 border-b border-border-muted py-2.5 last:border-b-0">
+      <dt className="w-24 shrink-0 text-[13px] text-muted">{label}</dt>
+      <dd className="min-w-0 flex-1 text-[13.5px] text-primary">{children}</dd>
     </div>
   );
 }
 
+function Heading({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between">
+      <h3 className="text-[13px] font-medium text-muted">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+// One event, opened from the audit log: who did what to which resource, its raw details,
+// and what the same person did around the same time.
 export function EventDetailDrawer({ eventId, onClose }: DrawerProps) {
-  const navigate = useNavigate();
+  const openAi = useAiPanel(state => state.openAi);
+  const aiAllowed = canRunAi(useAuthStore(state => state.user?.role));
 
   const { data: event, isLoading } = useQuery({
     queryKey: ['event', eventId],
@@ -36,130 +54,109 @@ export function EventDetailDrawer({ eventId, onClose }: DrawerProps) {
     enabled: !!eventId,
   });
 
+  // Escape closes it.
+  useEffect(() => {
+    if (!eventId) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [eventId, onClose]);
+
   if (!eventId) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50" onClick={onClose}>
-      <div
-        className="absolute right-0 top-0 bottom-0 w-[480px] bg-surface border-l border-border flex flex-col"
+    <div className="fixed inset-0 z-[180] bg-black/40" onClick={onClose}>
+      <aside
+        role="dialog"
+        aria-label="Event details"
+        className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-border bg-surface shadow-[var(--shadow-card)] sm:w-[480px]"
         onClick={e => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-          <div className="flex items-center gap-3">
-            <p className="kicker">Event Detail</p>
-            {event && (
-              <span className="font-mono text-[11px] text-muted">
-                <RelativeTime date={event.createdAt} />
-              </span>
-            )}
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-primary">Event details</p>
+            {event && <p className="text-[12.5px] text-muted"><RelativeTime date={event.createdAt} /></p>}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted hover:text-primary transition-colors"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-hover hover:text-primary"
+            aria-label="Close"
           >
-            Close ×
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        {/* Body */}
         {isLoading ? (
-          <div className="flex-1 flex items-center justify-center">
-            <p className="kicker">Loading…</p>
-          </div>
-        ) : event ? (
-          <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-6">
-
-            {/* Action badge + core fields */}
+          <Loading label="Loading event…" />
+        ) : !event ? (
+          <p className="flex flex-1 items-center justify-center text-[13.5px] text-muted">This event no longer exists.</p>
+        ) : (
+          <div className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
             <div>
-              <div className="mb-4">
-                <ActionBadge action={event.action} />
-              </div>
-              <DetailRow label="Actor">
-                <button
-                  className="font-mono text-code hover:underline text-left"
-                  onClick={() => { onClose(); navigate(`/actors/${encodeURIComponent(event.actor)}`); }}
-                >
-                  {event.actor} ↗
-                </button>
-              </DetailRow>
-              <DetailRow label="Resource">
-                <span>
-                  {event.resourceType}
-                  {' / '}
-                  <span className="font-mono text-code">{event.resourceId}</span>
-                </span>
-              </DetailRow>
-              <DetailRow label="Source">
-                <span className="font-mono text-[12px]">{event.sourceService}</span>
-              </DetailRow>
+              <ActionBadge action={event.action} />
+              {/* The plain-English version written when the event was stored */}
+              {event.nlRepresentation && (
+                <p className="mt-3 text-[14.5px] leading-relaxed text-primary">{event.nlRepresentation}</p>
+              )}
             </div>
 
-            {/* Metadata */}
+            <dl>
+              <DetailRow label="Person">
+                <Link
+                  to={`/actors/${encodeURIComponent(event.actor)}`}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 break-all font-mono text-[13px] text-accent"
+                >
+                  {event.actor} <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </Link>
+              </DetailRow>
+              <DetailRow label="Resource">
+                {event.resourceType} <span className="font-mono text-[13px] text-secondary">{event.resourceId}</span>
+              </DetailRow>
+              <DetailRow label="Service">
+                <span className="font-mono text-[13px]">{event.sourceService}</span>
+              </DetailRow>
+            </dl>
+
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <p className="kicker">Metadata</p>
-                <CopyButton text={JSON.stringify(event.metadata, null, 2)} />
-              </div>
-              <div className="rule mb-3" />
-              <pre className="bg-input border border-border px-4 py-3 text-[12px] font-mono text-primary overflow-x-auto whitespace-pre-wrap rounded-[4px]">
+              <Heading action={<CopyButton text={JSON.stringify(event.metadata, null, 2)} />}>Details sent with it</Heading>
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-xl border border-border bg-input px-4 py-3 font-mono text-[12.5px] leading-relaxed text-primary">
                 {JSON.stringify(event.metadata, null, 2)}
               </pre>
             </div>
 
-            {/* NL Summary */}
-            {event.nlRepresentation && (
-              <div>
-                <p className="kicker mb-3">NL Summary</p>
-                <div className="rule mb-3" />
-                <p className="text-[13px] leading-relaxed text-primary bg-input px-4 py-3 border-l-2 border-secondary font-sans">
-                  {event.nlRepresentation}
-                </p>
-              </div>
-            )}
-
-            {/* Related events */}
             <div>
-              <p className="kicker mb-3">Related Events (±30 min)</p>
-              <div className="rule" />
+              <Heading>Same person, 30 minutes either side</Heading>
               {related?.length > 0 ? (
-                related.map((r: any) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center gap-3 py-2.5 border-b border-border last:border-b-0 text-[12px]"
-                  >
-                    <span className="font-mono text-muted shrink-0">
-                      <RelativeTime date={r.createdAt} />
-                    </span>
-                    <span className="text-muted">·</span>
-                    <span className="font-mono text-code">{r.action}</span>
-                  </div>
-                ))
+                <ol className="rounded-xl border border-border">
+                  {related.map((r: { id: string; action: string; createdAt: string }) => (
+                    <li key={r.id} className="flex items-center justify-between gap-3 border-b border-border-muted px-3 py-2 last:border-b-0">
+                      <ActionBadge action={r.action} />
+                      <span className="text-[12.5px] text-muted"><RelativeTime date={r.createdAt} /></span>
+                    </li>
+                  ))}
+                </ol>
               ) : (
-                <p className="font-mono text-[12px] text-muted py-3">No related events found.</p>
+                <p className="text-[13px] text-muted">Nothing else from this person around then.</p>
               )}
             </div>
-
-          </div>
-        ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <p className="kicker">Event not found.</p>
           </div>
         )}
 
-        {/* Footer CTA */}
-        {event && (
-          <div className="px-5 py-4 border-t border-border shrink-0">
+        {event && aiAllowed && (
+          <footer className="shrink-0 border-t border-border p-4">
             <button
-              className="w-full flex items-center justify-center gap-2 border border-accent-ai/40 bg-accent-ai/10 text-accent-ai rounded-[4px] px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.15em] hover:bg-accent-ai/20 transition-colors"
-              onClick={() => { onClose(); navigate(`/detections?actor=${encodeURIComponent(event.actor)}`); }}
+              type="button"
+              className={cn(button.ai, 'w-full')}
+              onClick={() => { onClose(); openAi(event.actor); }}
             >
-              <span className="w-1.5 h-1.5 bg-accent-ai" />
-              Investigate Actor with AI
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Ask AI about this person
             </button>
-          </div>
+          </footer>
         )}
-      </div>
+      </aside>
     </div>
   );
 }

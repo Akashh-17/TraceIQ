@@ -37,7 +37,7 @@ export function LoginPage() {
     <AuthLayout
       title="Welcome back"
       subtitle="Sign in to your TraceIQ workspace"
-      footer={<>New to TraceIQ? <Link to="/signup" className="text-violet-300 hover:text-violet-200">Create a workspace</Link></>}
+      footer={<>New to TraceIQ? <Link to="/signup" className="font-medium text-accent">Create a workspace</Link></>}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {error && <AuthError>{error}</AuthError>}

@@ -1,114 +1,152 @@
 @import "tailwindcss";
 
 /* ═══════════════════════════════════════════════════════════════════
-   Design Tokens  (Tailwind v4 @theme)
-   All tokens become both Tailwind utilities AND CSS custom properties.
-   e.g. --color-base → bg-base, text-base, border-base, var(--color-base)
-   ═══════════════════════════════════════════════════════════════════ */
-@theme {
-  /* Backgrounds — neutral editorial darks (LayerZero-inspired) */
-  --color-base:     #0d0d0f;
-  --color-surface:  #141416;
-  --color-elevated: #1c1c1f;
-  --color-input:    #0a0a0c;
-
-  /* Borders — semi-transparent for editorial softness */
-  --color-border:       rgba(255, 255, 255, 0.12);
-  --color-border-muted: rgba(255, 255, 255, 0.06);
-
-  /* Text */
-  --color-primary:   #f4f4f2;
-  --color-secondary: #94949b;
-  --color-muted:     #52525b;
-  --color-code:      #79c0ff;
-
-  /* Grid line (for rules-band / gridlines backgrounds) */
-  --color-grid-line: rgba(255, 255, 255, 0.05);
-
-  /* Severity — unchanged */
-  --color-sev-high: #ff4b4b;
-  --color-sev-med:  #f0883e;
-  --color-sev-low:  #388bfd;
-
-  /* Status — unchanged */
-  --color-status-open:     #ff4b4b;
-  --color-status-ack:      #d29922;
-  --color-status-resolved: #3fb950;
-
-  /* Accent — unchanged */
-  --color-accent:    #58a6ff;
-  --color-accent-ai: #a371f7;
-
-  /* Typography */
-  --font-heading: 'EB Garamond', Georgia, serif;
-  --font-sans:    'Geist Variable', system-ui, -apple-system, sans-serif;
-  --font-mono:    'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
-  /* Public pages (landing, auth, onboarding) use Geist Mono for event data and code */
-  --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
-
-  /* Border radius scale */
-  --radius-sm: 2px;
-  --radius:    4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-
-  /* Layout constants */
-  --width-sidebar: 280px;
-  --height-topbar: 64px;
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   Backward-compat aliases
-   Existing component CSS files reference the old var names.
-   These bridge old CSS → new tokens. Removed file by file in F2–F8.
+   Theme
+   Every colour is a variable with a dark value (default) and a light
+   value. index.html sets data-theme="light" on <html> before the page
+   paints, so the right colours show from the first frame.
    ═══════════════════════════════════════════════════════════════════ */
 :root {
-  /* Backgrounds */
-  --bg-base:     var(--color-base);
-  --bg-surface:  var(--color-surface);
-  --bg-elevated: var(--color-elevated);
-  --bg-input:    var(--color-input);
+  color-scheme: dark;
 
-  /* Borders */
-  --border:        var(--color-border);
-  --border-subtle: var(--color-border-muted);
+  --bg:          #0b0b0e;   /* page */
+  --surface:     #131317;   /* cards, sidebar */
+  --elevated:    #1a1a20;   /* hover, raised controls */
+  --input:       #0f0f13;
+  --hover:       rgba(255, 255, 255, 0.04);
+  --line:        rgba(255, 255, 255, 0.08);
+  --line-soft:   rgba(255, 255, 255, 0.05);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --grid:        rgba(255, 255, 255, 0.035);
 
-  /* Text */
-  --text-primary:   var(--color-primary);
-  --text-secondary: var(--color-secondary);
-  --text-muted:     var(--color-muted);
-  --text-code:      var(--color-code);
+  --ink:    #ededf0;        /* primary text */
+  --ink-2:  #a9a9b3;        /* secondary text */
+  --muted:  #77777f;        /* hints, labels */
+  --on-ink: #0b0b0e;        /* text on an --ink filled button */
 
-  /* Severity + semi-transparent tints */
-  --sev-high:    var(--color-sev-high);
-  --sev-high-bg: color-mix(in srgb, var(--color-sev-high) 12%, transparent);
-  --sev-med:     var(--color-sev-med);
-  --sev-med-bg:  color-mix(in srgb, var(--color-sev-med) 12%, transparent);
-  --sev-low:     var(--color-sev-low);
-  --sev-low-bg:  color-mix(in srgb, var(--color-sev-low) 12%, transparent);
+  --accent:        #8b7cf6; /* TraceIQ violet: links, focus, active, AI */
+  --accent-strong: #a597f8;
+  --code:          #9db7ff;
 
-  /* Status */
-  --status-open:     var(--color-status-open);
-  --status-ack:      var(--color-status-ack);
-  --status-resolved: var(--color-status-resolved);
+  --sev-high: #f0544f;
+  --sev-med:  #f0a03c;
+  --sev-low:  #4f8ef7;
+  --ok:       #3fb950;
+  --warn:     #d9a43a;
 
-  /* Accent */
-  --accent:       var(--color-accent);
-  --accent-ai:    var(--color-accent-ai);
-  --accent-ai-bg: color-mix(in srgb, var(--color-accent-ai) 12%, transparent);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 24px 48px -24px rgba(0, 0, 0, 0.7);
+}
 
-  /* Font aliases (old CSS used --font-ui / --font-mono) */
-  --font-ui: var(--font-sans);
+:root[data-theme="light"] {
+  color-scheme: light;
 
-  /* Layout aliases */
-  --sidebar-width: var(--width-sidebar);
-  --topbar-height: var(--height-topbar);
-  --drawer-width:  480px;
-  --panel-width:   360px;
+  --bg:          #f6f6f8;
+  --surface:     #ffffff;
+  --elevated:    #f0f0f4;
+  --input:       #ffffff;
+  --hover:       rgba(15, 15, 30, 0.04);
+  --line:        rgba(15, 15, 30, 0.10);
+  --line-soft:   rgba(15, 15, 30, 0.06);
+  --line-strong: rgba(15, 15, 30, 0.18);
+  --grid:        rgba(15, 15, 30, 0.05);
+
+  --ink:    #121217;
+  --ink-2:  #4b4b57;
+  --muted:  #6b6b78;
+  --on-ink: #ffffff;
+
+  --accent:        #6d5ae6;
+  --accent-strong: #5a46d6;
+  --code:          #2f5bbf;
+
+  --sev-high: #d73a35;
+  --sev-med:  #b9650d;
+  --sev-low:  #2f6bde;
+  --ok:       #1f883d;
+  --warn:     #8f6400;
+
+  --shadow-card: 0 1px 2px rgba(15, 15, 30, 0.06), 0 16px 40px -24px rgba(15, 15, 30, 0.25);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   Base layer
+   Tailwind utilities (bg-surface, text-primary, border-border, ...)
+   "inline" makes each utility read the variable at runtime, so a
+   theme switch changes every colour without re-rendering anything.
+   ═══════════════════════════════════════════════════════════════════ */
+@theme inline {
+  --color-base:     var(--bg);
+  --color-surface:  var(--surface);
+  --color-elevated: var(--elevated);
+  --color-input:    var(--input);
+  --color-hover:    var(--hover);
+
+  --color-border:        var(--line);
+  --color-border-muted:  var(--line-soft);
+  --color-border-strong: var(--line-strong);
+  --color-grid-line:     var(--grid);
+
+  --color-primary:   var(--ink);
+  --color-secondary: var(--ink-2);
+  --color-muted:     var(--muted);
+  --color-on-ink:    var(--on-ink);
+  --color-code:      var(--code);
+
+  --color-accent:        var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ai:     var(--accent); /* one accent everywhere */
+
+  --color-sev-high: var(--sev-high);
+  --color-sev-med:  var(--sev-med);
+  --color-sev-low:  var(--sev-low);
+
+  --color-status-open:     var(--sev-high);
+  --color-status-ack:      var(--warn);
+  --color-status-resolved: var(--ok);
+}
+
+@theme {
+  /* One type family: Geist for everything, Geist Mono for data and code */
+  --font-sans:       'Geist Variable', system-ui, -apple-system, sans-serif;
+  --font-heading:    'Geist Variable', system-ui, -apple-system, sans-serif;
+  --font-mono:       'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-geist-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --radius-sm: 4px;
+  --radius:    6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Older variable names still used by a few components (charts,
+   tooltips). They point at the theme, so they switch too.
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+  --bg-base:        var(--bg);
+  --bg-surface:     var(--surface);
+  --bg-elevated:    var(--elevated);
+  --bg-input:       var(--input);
+  --border:         var(--line);
+  --border-subtle:  var(--line-soft);
+  --text-primary:   var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted:     var(--muted);
+  --text-code:      var(--code);
+  --sev-high-bg:    color-mix(in srgb, var(--sev-high) 12%, transparent);
+  --sev-med-bg:     color-mix(in srgb, var(--sev-med) 12%, transparent);
+  --sev-low-bg:     color-mix(in srgb, var(--sev-low) 12%, transparent);
+  --status-open:     var(--sev-high);
+  --status-ack:      var(--warn);
+  --status-resolved: var(--ok);
+  --accent-ai:      var(--accent);
+  --accent-ai-bg:   color-mix(in srgb, var(--accent) 12%, transparent);
+  --font-ui:        var(--font-sans);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Base
    ═══════════════════════════════════════════════════════════════════ */
 @layer base {
   *, *::before, *::after {
@@ -121,13 +159,13 @@
 
   body {
     min-height: 100%;
-    background-color: var(--color-base);
-    color: var(--color-primary);
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--ink);
     font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    margin: 0;
-    padding: 0;
   }
 
   #root {
@@ -135,12 +173,16 @@
   }
 
   a {
-    color: var(--color-accent);
+    color: var(--accent);
     text-decoration: none;
   }
 
-  a:hover {
-    text-decoration: underline;
+  /* Only for a real mouse, like Tailwind's hover: — otherwise a tapped link on a phone
+     stays underlined and hover:no-underline can't undo it. */
+  @media (hover: hover) {
+    a:hover {
+      text-decoration: underline;
+    }
   }
 
   button {
@@ -152,10 +194,19 @@
     font-family: inherit;
   }
 
-  /* Scrollbar styling (Webkit) */
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  /* Visible keyboard focus everywhere, invisible for mouse clicks */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-track {
@@ -163,16 +214,15 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--color-border);
-    border-radius: 3px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-secondary);
+    background: var(--line-strong);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
+    letter-spacing: -0.02em;
   }
 
   @keyframes fade-in {
@@ -186,8 +236,8 @@
   }
 
   @keyframes blurFadeIn {
-    from { opacity: 0; transform: translateY(6px); filter: blur(6px); }
-    to   { opacity: 1; transform: translateY(0);   filter: blur(0);   }
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
 
   @keyframes shimmer {
@@ -197,105 +247,253 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   Editorial utility classes  (LayerZero-inspired)
+   Motion
    ═══════════════════════════════════════════════════════════════════ */
 
-/* Kicker: mono uppercase label used for all section headings */
+/* Scroll reveal: <Reveal> adds .is-visible once the element scrolls into view */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.9s var(--ease-out-soft) var(--reveal-delay, 0ms),
+    transform 0.9s var(--ease-out-soft) var(--reveal-delay, 0ms);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Page entry */
+.animate-blur-fade-in {
+  animation: blurFadeIn 0.4s var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .animate-blur-fade-in { animation: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Shared utilities
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Small section label */
 .kicker {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.25em;
-  color: var(--color-secondary);
+  letter-spacing: 0.12em;
+  color: var(--muted);
   font-weight: 500;
 }
 
-/* Horizontal rule */
-.rule {
-  width: 100%;
-  height: 1px;
-  background-color: var(--color-border);
-}
-
-/* Rule with a tag pinned to the left, line extends right */
-.rule--tagged {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.rule--tagged::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background-color: var(--color-border);
-}
-
-/* Large 64×64 grid background for hero / full-bleed sections */
-.rules-band {
-  background-image:
-    repeating-linear-gradient(0deg, transparent, transparent calc(100% - 1px), var(--color-grid-line) calc(100% - 1px), var(--color-grid-line) 100%),
-    repeating-linear-gradient(90deg, transparent, transparent calc(100% - 1px), var(--color-grid-line) calc(100% - 1px), var(--color-grid-line) 100%);
-  background-size: 64px 64px;
-}
-
-/* Tight 28×28 grid for auth card panels */
+/* Faint grid background */
 .gridlines {
   background-image:
-    repeating-linear-gradient(0deg, transparent, transparent calc(100% - 1px), var(--color-grid-line) calc(100% - 1px), var(--color-grid-line) 100%),
-    repeating-linear-gradient(90deg, transparent, transparent calc(100% - 1px), var(--color-grid-line) calc(100% - 1px), var(--color-grid-line) 100%);
-  background-size: 28px 28px;
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
-/* Page entry animation */
-.animate-blur-fade-in {
-  animation: blurFadeIn 0.45s ease-out;
-}
-
-/* Shimmer loading skeleton */
+/* Loading skeleton */
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--color-elevated) 0%,
-    rgba(255, 255, 255, 0.04) 50%,
-    var(--color-elevated) 100%
-  );
+  background: linear-gradient(90deg, var(--elevated) 0%, var(--hover) 50%, var(--elevated) 100%);
   background-size: 800px 100%;
   animation: shimmer 1.5s ease-in-out infinite;
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   Public pages (landing, sign in / sign up, onboarding)
+   Landing page
    ═══════════════════════════════════════════════════════════════════ */
 
-/* Soft violet/blue glow drawn with blurred gradients — no image needed */
+/* Nav links jump smoothly to their section (unless motion is reduced) */
+html:has(.landing) {
+  scroll-behavior: smooth;
+}
+
+/* The hero's grid fades out towards the edges */
+.landing-grid-fade {
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
+}
+
+/* One soft accent glow behind the console and the closing call to action */
+.landing-glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+  filter: blur(20px);
+}
+
+.landing-glow--low {
+  background: radial-gradient(60% 100% at 50% 100%, color-mix(in srgb, var(--accent) 18%, transparent), transparent);
+}
+
+:root[data-theme="light"] .landing-glow {
+  opacity: 0.6;
+}
+
+/* Trace console: a pulse travels along a service's connector line */
+@keyframes trace-travel {
+  0%   { left: 0;    opacity: 0; }
+  15%  { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+
+.trace-pulse {
+  animation: trace-travel 0.7s var(--ease-out-soft) forwards;
+}
+
+/* A new audit-log row slides in with a brief highlight */
+@keyframes trace-row-in {
+  from { opacity: 0; transform: translateY(-6px); background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+  60%  { opacity: 1; transform: none; }
+  to   { background-color: transparent; }
+}
+
+.trace-row-new {
+  animation: trace-row-in 0.9s var(--ease-out-soft);
+}
+
+/* Alert and AI cards pop in */
+@keyframes trace-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+
+.trace-pop {
+  animation: trace-pop 0.5s var(--ease-out-soft) both;
+}
+
+/* Blinking cursor while the AI "types" */
+@keyframes trace-caret {
+  50% { opacity: 0; }
+}
+
+.trace-caret {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--accent);
+  animation: trace-caret 1s steps(1) infinite;
+}
+
+/* How it works: a scene's parts arrive one after another when it becomes active */
+.how-scene .how-item {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.6s var(--ease-out-soft), transform 0.6s var(--ease-out-soft);
+}
+
+.how-scene[data-active="true"] .how-item {
+  opacity: 1;
+  transform: none;
+  transition-delay: var(--d, 0ms);
+}
+
+/* The rule's window bars fill in, one failed login at a time */
+.how-scene .how-fill {
+  transition: background-color 0.4s ease;
+}
+
+.how-scene[data-active="true"] .how-fill {
+  background-color: var(--sev-high);
+  transition-delay: var(--d, 0ms);
+}
+
+/* Hero isometric scene: every colour comes from the theme */
+:root {
+  --iso-floor: #141419;
+  --iso-floor-side: #0d0d11;
+  --iso-block-top: #34343d;
+  --iso-block-left: #1b1b21;
+  --iso-block-right: #26262d;
+}
+
+:root[data-theme="light"] {
+  --iso-floor: #ffffff;
+  --iso-floor-side: #dcdce4;
+  --iso-block-top: #ffffff;
+  --iso-block-left: #cfcfd9;
+  --iso-block-right: #e3e3ea;
+}
+
+.iso-scene .iso-floor        { fill: var(--iso-floor); stroke: var(--line-strong); stroke-width: 0.8; }
+.iso-scene .iso-floor-side   { fill: var(--iso-floor-side); }
+.iso-scene .iso-floor-side--right { fill: color-mix(in srgb, var(--iso-floor-side) 70%, var(--iso-floor)); }
+.iso-scene .iso-grid line    { stroke: var(--line-soft); stroke-width: 0.6; }
+
+.iso-scene .iso-block .iso-top   { fill: var(--iso-block-top); stroke: var(--line-strong); stroke-width: 0.6; }
+.iso-scene .iso-block .iso-left  { fill: var(--iso-block-left); }
+.iso-scene .iso-block .iso-right { fill: var(--iso-block-right); }
+
+/* The audit log: soft violet slabs, the top one solid */
+.iso-scene .iso-slab .iso-top   { fill: color-mix(in srgb, var(--accent) 30%, var(--iso-block-top)); stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 0.6; }
+.iso-scene .iso-slab .iso-left  { fill: color-mix(in srgb, var(--accent) 30%, var(--iso-block-left)); }
+.iso-scene .iso-slab .iso-right { fill: color-mix(in srgb, var(--accent) 30%, var(--iso-block-right)); }
+.iso-scene .iso-slab-top .iso-top   { fill: var(--accent); }
+.iso-scene .iso-slab-top .iso-left  { fill: color-mix(in srgb, var(--accent) 62%, #000); }
+.iso-scene .iso-slab-top .iso-right { fill: color-mix(in srgb, var(--accent) 78%, #000); }
+
+/* The lens floating above the log */
+.iso-scene .iso-lens        { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 3; }
+.iso-scene .iso-lens--threat { fill: color-mix(in srgb, var(--sev-high) 14%, transparent); stroke: var(--sev-high); }
+.iso-scene .iso-lens-ping   { fill: none; stroke: var(--sev-high); stroke-width: 1.2; opacity: 0.7; }
+.iso-scene .iso-lens-stem   { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 1; stroke-dasharray: 2 3; }
+
+/* Lanes look like they're flowing towards the core */
+.iso-scene .iso-lane {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  animation: iso-flow 1.2s linear infinite;
+}
+.iso-scene .iso-lane--alert { stroke: color-mix(in srgb, var(--sev-high) 45%, transparent); }
+
+@keyframes iso-flow {
+  to { stroke-dashoffset: -14; }
+}
+
+.iso-scene .iso-cube--event .iso-top   { fill: var(--accent-strong); }
+.iso-scene .iso-cube--event .iso-left  { fill: color-mix(in srgb, var(--accent) 60%, #000); }
+.iso-scene .iso-cube--event .iso-right { fill: color-mix(in srgb, var(--accent) 80%, #000); }
+.iso-scene .iso-cube--threat .iso-top   { fill: var(--sev-high); }
+.iso-scene .iso-cube--threat .iso-left  { fill: color-mix(in srgb, var(--sev-high) 60%, #000); }
+.iso-scene .iso-cube--threat .iso-right { fill: color-mix(in srgb, var(--sev-high) 78%, #000); }
+
+
+.iso-scene .iso-tag rect { stroke-width: 1; }
+.iso-scene .iso-tag text { font-family: var(--font-mono); font-size: 10px; }
+.iso-scene .iso-tag--plain rect  { fill: var(--surface); stroke: var(--line-strong); }
+.iso-scene .iso-tag--plain text  { fill: var(--ink-2); }
+.iso-scene .iso-tag--threat rect { fill: color-mix(in srgb, var(--sev-high) 14%, var(--surface)); stroke: color-mix(in srgb, var(--sev-high) 55%, transparent); }
+.iso-scene .iso-tag--threat text { fill: var(--sev-high); }
+.iso-scene .iso-tag--ai rect     { fill: color-mix(in srgb, var(--accent) 14%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 55%, transparent); }
+.iso-scene .iso-tag--ai text     { fill: var(--accent); }
+
+/* FAQ: hide the browser's default disclosure triangle */
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing) { scroll-behavior: auto; }
+  .trace-pulse, .trace-row-new, .trace-pop, .trace-caret, .iso-scene .iso-lane { animation: none; }
+  .how-scene .how-item, .how-scene .how-fill { transition: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Sign in / sign up: a soft accent glow behind the form
+   ═══════════════════════════════════════════════════════════════════ */
 .aurora {
   position: absolute;
   inset: auto -20% -30% -20%;
   height: 70%;
   background:
     radial-gradient(40% 60% at 25% 60%, rgba(124, 77, 255, 0.45), transparent 70%),
-    radial-gradient(35% 55% at 70% 55%, rgba(79, 124, 255, 0.40), transparent 70%),
-    radial-gradient(30% 40% at 50% 80%, rgba(56, 189, 248, 0.22), transparent 70%);
+    radial-gradient(35% 55% at 70% 55%, rgba(79, 124, 255, 0.40), transparent 70%);
   filter: blur(60px);
-  animation: aurora-drift 18s ease-in-out infinite alternate;
   pointer-events: none;
-}
-
-@keyframes aurora-drift {
-  from { transform: translateX(-4%) scale(1);    }
-  to   { transform: translateX(4%)  scale(1.08); }
-}
-
-/* Hero audit stream: rows appear one by one (delay set inline per row) */
-.stream-in {
-  opacity: 0;
-  animation: stream-in 0.45s ease-out forwards;
-}
-
-@keyframes stream-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0);   }
 }
 
 .reveal-up {
@@ -304,14 +502,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora { animation: none; }
-  .stream-in, .reveal-up { opacity: 1; animation: none; }
-}
-
-/* Gradient text — for hero headings */
-.text-gradient {
-  background: linear-gradient(135deg, #ffffff 10%, #c4b5fd 60%, #a371f7 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  .reveal-up { opacity: 1; animation: none; }
 }

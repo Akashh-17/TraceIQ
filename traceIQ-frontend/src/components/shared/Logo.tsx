@@ -1,15 +1,27 @@
 import { Link } from 'react-router-dom';
+import { cn } from '@/lib/utils';
 
-// Mark: a trace line with one spike — an event that stands out from normal activity.
+// The mark: audit-log lines (in the text colour) with a lens over them (in violet) —
+// an activity log you can search and investigate. No background shape, so it sits
+// beside the name like a letter. Matches public/favicon.svg.
+export function LogoMark({ className = 'h-7 w-7' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={cn('shrink-0', className)} fill="none" strokeLinecap="round" strokeWidth="3" aria-hidden="true">
+      <path d="M3.5 8h20M3.5 15h11M3.5 22h7" className="stroke-primary" />
+      <circle cx="21" cy="20" r="6" className="stroke-accent" />
+      <path d="m25.5 24.5 3.5 3.5" className="stroke-accent" />
+    </svg>
+  );
+}
+
+// The full logo: mark + "Trace" in the text colour + "IQ" in violet.
 export function Logo({ to = '/' }: { to?: string }) {
   return (
-    <Link to={to} className="flex items-center gap-2.5 hover:no-underline" aria-label="TraceIQ home">
-      <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-[linear-gradient(135deg,#7c4dff,#4f7cff)] shadow-[0_0_20px_rgba(124,77,255,0.35)]">
-        <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" aria-hidden="true">
-          <path d="M2 11h4l2-6 3 10 2-4h5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+    <Link to={to} className="flex items-center gap-2 hover:no-underline" aria-label="TraceIQ home">
+      <LogoMark />
+      <span className="text-[19px] font-semibold tracking-[-0.02em] text-primary">
+        Trace<span className="text-accent">IQ</span>
       </span>
-      <span className="font-sans text-[17px] font-semibold tracking-tight text-white">TraceIQ</span>
     </Link>
   );
 }

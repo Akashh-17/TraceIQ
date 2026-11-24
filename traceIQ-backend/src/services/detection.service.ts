@@ -28,8 +28,9 @@ export class DetectionService {
     // If so, slice off the extra item before returning
     const results = hasMore ? detections.slice(0, limit) : detections;
 
-    // The cursor for the next page is the ID of the last item in this page
-    const nextCursor = results.length > 0 ? results[results.length - 1].id : null;
+    // The cursor for the next page is the ID of the last item in this page — only when there
+    // IS a next page; otherwise the UI would offer "Next" and show an empty page.
+    const nextCursor = hasMore ? results[results.length - 1].id : null;
 
     return { detections: results, nextCursor, hasMore };
   }
@@ -40,6 +41,13 @@ export class DetectionService {
   async updateStatus(id: string, tenantId: string, status: DetectionStatus) {
     const updated = await detectionRepository.updateStatus(id, tenantId, status);
     return updated;
+  }
+
+  /**
+   * Counts per severity and per status — e.g. the "open alerts" badge in the sidebar.
+   */
+  async summary(tenantId: string) {
+    return detectionRepository.countBySeverityAndStatus(tenantId);
   }
 }
 

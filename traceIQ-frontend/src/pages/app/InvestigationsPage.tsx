@@ -1,110 +1,79 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, ChevronDown, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, Sparkles } from 'lucide-react';
 import { investigationApi } from '../../api/detections.api';
 import { RelativeTime } from '../../components/shared/RelativeTime';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { ReportView, type Report } from '../../components/ai/ReportView';
+import { Pagination } from '../../components/ui/Pagination';
+import { Loading } from '../../components/ui/Section';
+import { button, buttonSmall, card } from '../../components/ui/styles';
+import { useAiPanel } from '../../store/ai.store';
+import { useAuthStore } from '../../store/auth.store';
+import { canRunAi } from '@/lib/permissions';
+import { cn } from '@/lib/utils';
 
-interface Investigation {
+interface Investigation extends Report {
   id: string;
   query: string;
   actor?: string | null;
-  summary: string;
-  findings: string[];
-  recommendations: string[];
   createdAt: string;
 }
 
-function InvestigationRow({ item }: { item: Investigation }) {
+// One past investigation: the question, who it was about and when. Click to read the report.
+function InvestigationRow({ item, canAsk }: { item: Investigation; canAsk: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const openAi = useAiPanel(state => state.openAi);
 
   return (
-    <div className="border-b border-border">
-      {/* Summary row — always visible */}
-      <div
+    <li className="border-b border-border-muted last:border-b-0">
+      <button
+        type="button"
         onClick={() => setExpanded(v => !v)}
-        className="flex items-start gap-4 py-5 cursor-pointer hover:bg-elevated/40 transition-colors"
+        aria-expanded={expanded}
+        className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-hover"
       >
-        {/* AI dot */}
-        <span className="w-2 h-2 bg-accent-ai shrink-0 mt-1.5" />
-
-        <div className="flex-1 min-w-0">
-          <p className="text-[15px] font-sans text-primary mb-1.5 truncate">{item.query}</p>
-          <div className="flex items-center gap-3 font-mono text-[12px] text-secondary">
-            {item.actor && (
-              <>
-                <span className="text-code">{item.actor}</span>
-                <span className="text-muted">·</span>
-              </>
-            )}
-            <RelativeTime date={item.createdAt} />
-          </div>
-        </div>
-
-        <span className="text-muted shrink-0 mt-0.5">
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent" aria-hidden="true">
+          <Sparkles className="h-3.5 w-3.5" />
         </span>
-      </div>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14.5px] font-medium text-primary">{item.query}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+            {item.actor && <span className="font-mono text-[13px] text-secondary">{item.actor}</span>}
+            {item.actor && <span aria-hidden="true">·</span>}
+            <RelativeTime date={item.createdAt} />
+          </span>
+        </span>
+        <ChevronDown className={cn('mt-1 h-4 w-4 shrink-0 text-muted transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+      </button>
 
-      {/* Expanded details */}
       {expanded && (
-        <div className="border-t border-border bg-elevated/30 px-6 py-5 flex flex-col gap-5">
-
-          {/* Summary */}
-          <div>
-            <p className="kicker mb-3">Summary</p>
-            <p className="text-[14px] text-secondary leading-relaxed font-sans">{item.summary}</p>
-          </div>
-
-          {/* Findings */}
-          {item.findings.length > 0 && (
-            <div>
-              <p className="kicker mb-3">Findings ({item.findings.length})</p>
-              <div className="flex flex-col gap-0">
-                {item.findings.map((f, i) => (
-                  <div
-                    key={i}
-                    className="flex gap-3 py-3 border-b border-border last:border-b-0 text-[14px] text-secondary leading-relaxed"
-                  >
-                    <span className="font-mono text-[11px] text-muted shrink-0 mt-0.5 tracking-widest">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span>{f}</span>
-                  </div>
-                ))}
-              </div>
+        <div className="border-t border-border-muted bg-base/40 px-5 py-5 sm:pl-16">
+          <ReportView report={item} showHeading={false} />
+          {item.actor && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link to={`/actors/${encodeURIComponent(item.actor)}`} className={cn(button.secondary, buttonSmall)}>
+                View this person
+              </Link>
+              {canAsk && (
+                <button type="button" onClick={() => openAi(item.actor)} className={cn(button.ai, buttonSmall)}>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Ask AI about them again
+                </button>
+              )}
             </div>
           )}
-
-          {/* Recommendations */}
-          {item.recommendations.length > 0 && (
-            <div>
-              <p className="kicker mb-3">Recommendations</p>
-              <div className="flex flex-col gap-0">
-                {item.recommendations.map((r, i) => (
-                  <div
-                    key={i}
-                    className="flex gap-3 py-3 border-b border-border last:border-b-0 text-[14px] text-secondary leading-relaxed"
-                  >
-                    <span className="font-mono text-[11px] text-accent shrink-0 mt-0.5 tracking-widest">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span>{r}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
 export function InvestigationsPage() {
   const [cursor, setCursor]               = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<string[]>([]);
+  const openAi = useAiPanel(state => state.openAi);
+  const canAsk = canRunAi(useAuthStore(state => state.user?.role));
 
   const { data, isLoading } = useQuery({
     queryKey: ['investigations', 'history', cursor],
@@ -128,51 +97,42 @@ export function InvestigationsPage() {
     setCursor(prev === '' ? undefined : prev);
   };
 
-  const paginationBtn =
-    'px-4 py-1.5 border border-border font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed rounded-[4px]';
+  if (isLoading) return <Loading label="Loading investigations…" />;
+
+  if (investigations.length === 0) {
+    return (
+      <EmptyState
+        icon={<Sparkles className="h-5 w-5" />}
+        title="No investigations yet"
+        description={canAsk
+          ? 'Ask the AI about anyone in your audit log. It reads their real activity and writes a short report, which is kept here.'
+          : 'When an admin or auditor asks the AI about someone, the report is kept here.'}
+        action={canAsk ? { label: 'Ask AI', onClick: () => openAi() } : undefined}
+      />
+    );
+  }
 
   return (
-    <div className="flex flex-col h-full gap-0 animate-blur-fade-in">
-
-      {/* Page header */}
-      <div className="pb-6">
-        <p className="kicker mb-3">04 / Investigation History</p>
-        <h1 className="font-heading text-5xl font-medium leading-tight text-gradient">
-          Investigations
-        </h1>
+    <div className="flex flex-col gap-4 animate-blur-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13.5px] text-secondary">Every question asked to the AI, newest first. Open one to read its report.</p>
+        {canAsk && (
+          <button type="button" onClick={() => openAi()} className={button.ai}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" /> New investigation
+          </button>
+        )}
       </div>
-
-      <div className="rule mb-0" />
-
-      {isLoading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="kicker">Loading investigations…</p>
-        </div>
-      ) : investigations.length === 0 ? (
-        <EmptyState
-          title="No investigations yet"
-          description="Run an AI investigation from the Detections page or an actor profile to see results here."
-          icon={<Bot size={32} />}
+      <div>
+        <ul className={cn(card, 'overflow-hidden')}>
+          {investigations.map(item => <InvestigationRow key={item.id} item={item} canAsk={canAsk} />)}
+        </ul>
+        <Pagination
+          hasPrev={cursorHistory.length > 0}
+          hasNext={!!meta?.nextCursor}
+          onPrev={handlePrev}
+          onNext={handleNext}
         />
-      ) : (
-        <div className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 overflow-y-auto">
-            {investigations.map(item => (
-              <InvestigationRow key={item.id} item={item} />
-            ))}
-          </div>
-
-          <div className="flex justify-end items-center gap-2 pt-4 border-t border-border mt-2">
-            <button onClick={handlePrev} disabled={cursorHistory.length === 0} className={paginationBtn}>
-              ← Previous
-            </button>
-            <button onClick={handleNext} disabled={!meta?.nextCursor} className={paginationBtn}>
-              Next →
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
-

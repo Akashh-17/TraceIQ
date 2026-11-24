@@ -1,8 +1,42 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../middlewares/errorHandler';
 import { prisma } from '../config/prisma';
+import { z } from 'zod';
+
+const ActorSearchSchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(8),
+});
 
 export class ActorsController {
+
+  // GET /api/v1/actors?search=neha — people whose email contains the text, most
+  // recently active first. Used by the "Ask AI" person picker.
+  searchActors = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const tenantId = req.user?.tenantId || req.tenant?.id;
+      if (!tenantId) throw new AppError('Tenant context missing', 401);
+
+      const parsed = ActorSearchSchema.safeParse(req.query);
+      if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? 'Invalid query', 400);
+      const { search, limit } = parsed.data;
+
+      const rows = await prisma.auditEvent.groupBy({
+        by: ['actor'],
+        where: { tenantId, ...(search && { actor: { contains: search, mode: 'insensitive' } }) },
+        _max: { createdAt: true },
+        orderBy: { _max: { createdAt: 'desc' } },
+        take: limit,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: rows.map(r => ({ actor: r.actor, lastSeen: r._max.createdAt })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 
   // GET /api/v1/actors/:actor
   getActorProfile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.store';
 import { refreshAccessToken } from '../../api/axios';
+import { Loading } from '../ui/Section';
 
 export const ProtectedRoute: React.FC = () => {
   const token   = useAuthStore(state => state.token);
@@ -25,8 +26,8 @@ export const ProtectedRoute: React.FC = () => {
 
   if (restoring) {
     return (
-      <div className="flex items-center justify-center h-screen bg-base">
-        <p className="kicker">Restoring session…</p>
+      <div className="flex h-screen items-center justify-center bg-base">
+        <Loading label="Signing you back in…" />
       </div>
     );
   }

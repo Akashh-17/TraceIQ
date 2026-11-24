@@ -1,15 +1,22 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '../../api/dashboard.api';
+import { detectionsApi } from '../../api/detections.api';
 import { KpiCard } from '../../components/dashboard/KpiCard';
 import { EventsPerHourChart } from '../../components/dashboard/EventsPerHourChart';
 import { DetectionTrendChart } from '../../components/dashboard/DetectionTrendChart';
 import { ActionDistributionChart, TopActorsChart } from '../../components/dashboard/DashboardCharts';
 import { LiveFeed } from '../../components/dashboard/LiveFeed';
+import { GettingStarted } from '../../components/onboarding/GettingStarted';
+import { WaitingForEvents } from '../../components/onboarding/WaitingForEvents';
 
 export function DashboardPage() {
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['dashboard', 'stats'],
     queryFn: dashboardApi.getStats,
+    // A brand-new workspace checks every 5s, so the dashboard appears as soon as the first event
+    // lands; after that every 30s, so the numbers keep up with new events.
+    refetchInterval: query => ((query.state.data?.totalEvents ?? 0) === 0 ? 5000 : 30_000),
   });
 
   const { data: trends, isLoading: trendsLoading } = useQuery({
@@ -22,98 +29,82 @@ export function DashboardPage() {
     queryFn: dashboardApi.getDetectionTrend,
   });
 
+  // Same query (and cache) as the sidebar's alert badge.
+  const { data: alerts } = useQuery({
+    queryKey: ['detections', 'summary'],
+    queryFn: detectionsApi.summary,
+    refetchInterval: 15_000,
+  });
+
   const loading = statsLoading || trendsLoading || detectionTrendLoading;
 
   if (loading) {
     return (
-      <div className="flex flex-col lg:flex-row gap-6 lg:h-full">
-        <div className="flex-1 flex flex-col gap-10 min-w-0">
-          {/* Header skeleton */}
-          <div>
-            <div className="h-2 w-28 skeleton mb-3" />
-            <div className="h-8 w-52 skeleton" />
-          </div>
-          {/* KPI skeleton */}
-          <div className="grid grid-cols-2 2xl:grid-cols-4 gap-8">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="pt-5">
-                <div className="rule mb-5" />
-                <div className="h-2 w-20 skeleton mb-4" />
-                <div className="h-9 w-14 skeleton" />
-              </div>
-            ))}
-          </div>
-          {/* Chart skeleton */}
-          <div>
-            <div className="h-2 w-28 skeleton mb-6" />
-            <div className="rule mb-6" />
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="border border-border h-[280px] p-5">
-                  <div className="h-2 w-24 skeleton mb-4" />
-                  <div className="h-full skeleton opacity-50" />
-                </div>
-              ))}
-            </div>
-          </div>
+      <div className="flex flex-col gap-6" aria-busy="true">
+        <div className="grid grid-cols-2 gap-4 2xl:grid-cols-4">
+          {[...Array(4)].map((_, i) => <div key={i} className="h-[118px] rounded-2xl skeleton" />)}
         </div>
-        <div className="w-full h-[420px] lg:w-80 lg:h-auto shrink-0 border border-border skeleton opacity-30" />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {[...Array(4)].map((_, i) => <div key={i} className="h-[300px] rounded-2xl skeleton opacity-60" />)}
+        </div>
+      </div>
+    );
+  }
+
+  // No events yet: charts of zeros help nobody, so show what to do instead.
+  if ((stats?.totalEvents ?? 0) === 0) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-6 animate-blur-fade-in">
+        <GettingStarted />
+        <WaitingForEvents />
       </div>
     );
   }
 
   const failedLogins: number = stats?.failedLoginsToday ?? 0;
+  const openAlerts: number = alerts?.open ?? 0;
 
   return (
     // Side by side on wide screens; on narrower ones the live feed moves below the
-    // content, otherwise its fixed width would squeeze the KPIs and charts.
-    <div className="flex flex-col lg:flex-row gap-6 lg:h-full animate-blur-fade-in">
+    // content, otherwise its fixed width would squeeze the numbers and charts.
+    <div className="flex flex-col gap-6 animate-blur-fade-in lg:h-full lg:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col gap-6 lg:overflow-y-auto lg:pr-1">
+        <GettingStarted />
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col gap-10 min-w-0 lg:overflow-y-auto">
-
-        {/* Page header */}
-        <div>
-          <p className="kicker mb-3">01 / Security Intelligence</p>
-          <h1 className="font-heading text-5xl font-medium leading-tight text-gradient">
-            Security Overview
-          </h1>
-        </div>
-
-        {/* KPI row */}
-        <div className="grid grid-cols-2 2xl:grid-cols-4 gap-8">
-          <KpiCard title="Total Events"        value={(stats?.totalEvents ?? 0).toLocaleString()} />
-          <KpiCard title="Events Today"        value={(stats?.eventsToday ?? 0).toLocaleString()} />
+        <div className="grid grid-cols-2 gap-4 2xl:grid-cols-4">
           <KpiCard
-            title="Failed Logins Today"
-            value={failedLogins.toLocaleString()}
-            trend={failedLogins > 0 ? `+${failedLogins}` : undefined}
+            title="Events recorded"
+            value={(stats?.totalEvents ?? 0).toLocaleString()}
+            hint={`From ${(stats?.uniqueActors ?? 0).toLocaleString()} people`}
           />
-          <KpiCard title="Unique Actors"       value={(stats?.uniqueActors ?? 0).toLocaleString()} />
+          <KpiCard title="Events today" value={(stats?.eventsToday ?? 0).toLocaleString()} hint="Since midnight" />
+          <KpiCard
+            title="Failed logins today"
+            value={failedLogins.toLocaleString()}
+            tone={failedLogins > 0 ? 'danger' : 'default'}
+            hint={failedLogins > 0 ? 'Wrong passwords and blocked sign-ins' : 'None so far'}
+          />
+          <Link to="/detections" className="rounded-2xl hover:no-underline focus-visible:outline-2 focus-visible:outline-accent">
+            <KpiCard
+              title="Open alerts"
+              value={openAlerts.toLocaleString()}
+              tone={openAlerts > 0 ? 'danger' : 'default'}
+              hint={openAlerts > 0 ? 'Need a look → Detections' : 'Nothing needs a look'}
+            />
+          </Link>
         </div>
 
-        {/* Charts section */}
-        <div className="flex flex-col gap-6">
-          <div>
-            <p className="kicker mb-4">02 / Activity Trends</p>
-            <div className="rule" />
-          </div>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <EventsPerHourChart data={trends ?? []} />
-            <ActionDistributionChart data={stats?.topActions ?? []} />
-            <DetectionTrendChart data={detectionTrend ?? []} />
-            <TopActorsChart data={stats?.topActors ?? []} />
-          </div>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <EventsPerHourChart data={trends ?? []} />
+          <DetectionTrendChart data={detectionTrend ?? []} />
+          <ActionDistributionChart data={stats?.topActions ?? []} />
+          <TopActorsChart data={stats?.topActors ?? []} />
         </div>
-
       </div>
 
-      {/* Live feed */}
-      <div className="w-full h-[420px] lg:w-80 lg:h-auto shrink-0 flex flex-col">
+      <div className="flex h-[440px] w-full shrink-0 flex-col lg:h-auto lg:w-80">
         <LiveFeed />
       </div>
-
     </div>
   );
 }
-

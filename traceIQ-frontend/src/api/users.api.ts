@@ -31,4 +31,9 @@ export const actorsApi = {
     const { data } = await api.get(`/api/v1/actors/${encodeURIComponent(actor)}`);
     return data.data;
   },
+  // People whose email contains `search`, most recently active first.
+  search: async (search: string, limit = 8): Promise<{ actor: string; lastSeen: string }[]> => {
+    const { data } = await api.get('/api/v1/actors', { params: { search: search || undefined, limit } });
+    return data.data;
+  },
 };

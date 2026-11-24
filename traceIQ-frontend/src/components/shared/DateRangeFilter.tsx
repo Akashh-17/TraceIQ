@@ -4,9 +4,9 @@ export type DateRangeDays = 1 | 7 | 30 | null;
 
 const PRESETS: { label: string; days: DateRangeDays }[] = [
   { label: 'All time', days: null },
-  { label: '30d',      days: 30 },
-  { label: '7d',       days: 7 },
-  { label: '24h',      days: 1 },
+  { label: '30 days',  days: 30 },
+  { label: '7 days',   days: 7 },
+  { label: '24 hours', days: 1 },
 ];
 
 // Converts a day count to an ISO date string for the 'from' query param.
@@ -21,18 +21,19 @@ interface DateRangeFilterProps {
   onChange: (days: DateRangeDays) => void;
 }
 
+// A segmented control: one of four time ranges is always selected.
 export function DateRangeFilter({ value, onChange }: DateRangeFilterProps) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="inline-flex h-9 items-center gap-0.5 rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Time range">
       {PRESETS.map(p => (
         <button
           key={p.label}
+          type="button"
           onClick={() => onChange(p.days)}
+          aria-pressed={value === p.days}
           className={cn(
-            'px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] rounded-[4px] transition-colors',
-            value === p.days
-              ? 'bg-accent-ai/15 text-accent-ai border border-accent-ai/30'
-              : 'border border-border text-muted hover:text-primary hover:border-border/80'
+            'h-full whitespace-nowrap rounded-full px-3 text-[13px] transition-colors',
+            value === p.days ? 'bg-hover font-medium text-primary shadow-[inset_0_0_0_1px_var(--line)]' : 'text-muted hover:text-primary',
           )}
         >
           {p.label}

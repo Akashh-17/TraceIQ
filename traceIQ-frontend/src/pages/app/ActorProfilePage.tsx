@@ -1,16 +1,27 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Sparkles, UserX } from 'lucide-react';
 import { actorsApi } from '../../api/users.api';
 import { eventsApi } from '../../api/events.api';
+import { useAiPanel } from '../../store/ai.store';
+import { useAuthStore } from '../../store/auth.store';
+import { canRunAi } from '@/lib/permissions';
 import { ActionBadge } from '../../components/shared/Badges';
 import { RelativeTime } from '../../components/shared/RelativeTime';
+import { EmptyState } from '../../components/shared/EmptyState';
 import { KpiCard } from '../../components/dashboard/KpiCard';
+import { Loading } from '../../components/ui/Section';
+import { button, buttonSmall, card } from '../../components/ui/styles';
 import { cn } from '@/lib/utils';
 
+// Everything one person did: when they were first and last seen, which services they used,
+// what they do most, and their full activity, newest first.
 export function ActorProfilePage() {
   const { actor } = useParams<{ actor: string }>();
   const navigate  = useNavigate();
+  const openAi    = useAiPanel(state => state.openAi);
+  const aiAllowed = canRunAi(useAuthStore(state => state.user?.role));
 
   // ── Profile (summary stats) ──────────────────────────────────────────────────
   const { data, isLoading, isError } = useQuery({
@@ -46,26 +57,16 @@ export function ActorProfilePage() {
     setTimelineNextCursor(timelinePage.meta?.nextCursor ?? null);
   }, [timelinePage]);
 
-  // ── Loading / Error states ────────────────────────────────────────────────────
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full">
-        <p className="kicker">Loading actor profile…</p>
-      </div>
-    );
-  }
+  if (isLoading) return <Loading label="Loading this person…" />;
 
   if (isError || !data) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4">
-        <p className="kicker">Actor not found or no events recorded.</p>
-        <button
-          onClick={() => navigate(-1)}
-          className="px-4 py-1.5 border border-border font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors rounded-[4px]"
-        >
-          ← Go Back
-        </button>
-      </div>
+      <EmptyState
+        icon={<UserX className="h-5 w-5" />}
+        title="Nobody with this email"
+        description="No events have been recorded for this person in your workspace."
+        action={{ label: 'Go back', onClick: () => navigate(-1) }}
+      />
     );
   }
 
@@ -83,174 +84,106 @@ export function ActorProfilePage() {
   const maxCount: number = topActions?.[0]?.count || 1;
 
   return (
-    <div className="flex flex-col gap-10 animate-blur-fade-in">
+    <div className="flex flex-col gap-6 animate-blur-fade-in">
+      <button type="button" onClick={() => navigate(-1)} className={cn(button.ghost, buttonSmall, '-ml-3 self-start')}>
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
+      </button>
 
-      {/* ── Page header ── */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="flex-1 min-w-0">
-
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-3 mb-3">
-            <button
-              onClick={() => navigate(-1)}
-              className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted hover:text-primary transition-colors"
-            >
-              ← Back
-            </button>
-            <span className="text-muted text-[10px]">/</span>
-            <p className="kicker">Actor Profile</p>
-          </div>
-
-          {/* Avatar + email */}
-          <div className="flex items-center gap-4 mb-3">
-            <div className="flex items-center justify-center w-10 h-10 border border-border bg-elevated font-heading text-xl font-medium text-primary shrink-0">
-              {actorEmail?.[0]?.toUpperCase()}
-            </div>
-            <h1 className="font-heading text-3xl font-medium text-gradient leading-tight truncate">
-              {actorEmail}
-            </h1>
-          </div>
-
-          {/* First / Last seen */}
+      {/* Who */}
+      <section className={cn(card, 'flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:p-6')}>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[18px] font-semibold uppercase text-accent" aria-hidden="true">
+          {actorEmail?.[0]}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="break-all font-mono text-[18px] font-medium text-primary sm:text-[20px]">{actorEmail}</h1>
           {(firstSeen || lastSeen) && (
-            <div className="flex items-center gap-4 font-mono text-[11px] text-muted">
-              {firstSeen && (
-                <span>First seen <RelativeTime date={firstSeen} /></span>
-              )}
-              {firstSeen && lastSeen && <span>·</span>}
-              {lastSeen && (
-                <span>Last seen <RelativeTime date={lastSeen} /></span>
-              )}
-            </div>
+            <p className="mt-1.5 flex flex-wrap gap-x-3 text-[13px] text-muted">
+              {firstSeen && <span>First seen <RelativeTime date={firstSeen} /></span>}
+              {lastSeen && <span>Last seen <RelativeTime date={lastSeen} /></span>}
+            </p>
           )}
-        </div>
-
-        {/* AI Investigate button */}
-        <button
-          onClick={() => navigate(`/detections?actor=${encodeURIComponent(actorEmail)}`)}
-          className="mt-2 flex items-center gap-2 border border-accent-ai/40 bg-accent-ai/10 text-accent-ai rounded-[4px] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.15em] hover:bg-accent-ai/20 transition-colors shrink-0"
-        >
-          <span className="w-1.5 h-1.5 bg-accent-ai" />
-          AI Investigate
-        </button>
-      </div>
-
-      {/* ── Services ── */}
-      {services?.length > 0 && (
-        <div>
-          <p className="kicker mb-3">Services Accessed</p>
-          <div className="flex flex-wrap gap-2">
-            {services.map((s: string) => (
-              <span
-                key={s}
-                className="px-3 py-1 border border-border font-mono text-[10px] uppercase tracking-[0.12em] text-secondary bg-elevated"
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── KPI row ── */}
-      <div className="grid grid-cols-3 gap-8">
-        <KpiCard title="Total Events"     value={totalEvents?.toLocaleString()} />
-        <KpiCard title="Unique Actions"   value={uniqueActions} />
-        <KpiCard title="Total Detections" value={totalDetections ?? 0} />
-      </div>
-
-      {/* ── Body: Timeline + Top Actions ── */}
-      <div className="grid grid-cols-[1fr_320px] gap-10 max-[900px]:grid-cols-1">
-
-        {/* Activity Timeline */}
-        <div>
-          <p className="kicker mb-4">Activity Timeline</p>
-          <div className="rule" />
-
-          {timelineEvents.length === 0 && !timelineLoading && (
-            <p className="font-mono text-[12px] text-muted pt-4">No events found.</p>
-          )}
-
-          <div className="relative">
-            {/* Vertical line — runs through the dot column */}
-            {timelineEvents.length > 0 && (
-              <div className="absolute left-[7px] top-0 bottom-0 w-px bg-border" />
-            )}
-
-            <div className="flex flex-col">
-              {timelineEvents.map((e: any) => (
-                <div key={e.id} className="flex gap-4 py-3 relative">
-                  {/* Dot */}
-                  <div className={cn(
-                    'w-3.5 h-3.5 rounded-full border shrink-0 mt-0.5 z-10',
-                    'border-accent-ai/40 bg-accent-ai/15'
-                  )} />
-
-                  {/* Event info */}
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <ActionBadge action={e.action} />
-                      <span className="font-mono text-[11px] text-muted">
-                        <RelativeTime date={e.createdAt} />
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-secondary">
-                      <span>{e.resourceType}</span>
-                      {e.resourceId && (
-                        <>
-                          <span className="text-muted">·</span>
-                          <span className="text-muted truncate max-w-[180px]">{e.resourceId}</span>
-                        </>
-                      )}
-                      {e.sourceService && (
-                        <>
-                          <span className="text-muted">·</span>
-                          <span className="text-muted/60">{e.sourceService}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
+          {services?.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[13px] text-muted">Uses</span>
+              {services.map((s: string) => (
+                <span key={s} className="rounded-md border border-border px-2 py-0.5 font-mono text-[12px] text-secondary">{s}</span>
               ))}
             </div>
-          </div>
-
-          {/* Load more */}
-          {(timelineNextCursor || timelineLoading) && (
-            <div className="pt-4 border-t border-border mt-2">
-              <button
-                disabled={timelineLoading}
-                onClick={() => setTimelineCursor(timelineNextCursor!)}
-                className="font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {timelineLoading ? 'Loading…' : 'Load more ↓'}
-              </button>
-            </div>
           )}
         </div>
+        {aiAllowed && (
+          <button type="button" onClick={() => openAi(actorEmail)} className={button.ai}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" /> Ask AI about them
+          </button>
+        )}
+      </section>
 
-        {/* Top Actions */}
-        <div>
-          <p className="kicker mb-4">Top Actions</p>
-          <div className="rule" />
-          <div className="flex flex-col gap-4 pt-4">
-            {(topActions || []).map((a: any) => (
-              <div key={a.action} className="flex items-center gap-3">
-                <ActionBadge action={a.action} />
-                <div className="flex-1 h-0.5 bg-border overflow-hidden">
-                  <div
-                    className="h-full bg-accent transition-[width] duration-500"
-                    style={{ width: `${Math.min(100, (a.count / maxCount) * 100)}%` }}
-                  />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard title="Events" value={(totalEvents ?? 0).toLocaleString()} />
+        <KpiCard title="Different actions" value={uniqueActions ?? 0} />
+        <KpiCard
+          title="Alerts raised"
+          value={totalDetections ?? 0}
+          tone={totalDetections > 0 ? 'danger' : 'default'}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Activity, newest first */}
+        <section className={cn(card, 'p-5 sm:p-6')} aria-labelledby="activity-title">
+          <h2 id="activity-title" className="text-[15px] font-semibold text-primary">Activity</h2>
+          {timelineEvents.length === 0 && !timelineLoading && (
+            <p className="pt-4 text-[13.5px] text-muted">No events recorded.</p>
+          )}
+          <ol className="relative mt-4">
+            {/* The line that joins the dots */}
+            {timelineEvents.length > 1 && <span className="absolute bottom-4 left-[5px] top-4 w-px bg-border" aria-hidden="true" />}
+            {timelineEvents.map((e: any) => (
+              <li key={e.id} className="relative flex gap-4 py-2.5">
+                <span className="relative z-10 mt-1.5 h-[11px] w-[11px] shrink-0 rounded-full border-2 border-surface bg-accent" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionBadge action={e.action} />
+                    <span className="text-[12.5px] text-muted"><RelativeTime date={e.createdAt} /></span>
+                  </div>
+                  <p className="mt-1 truncate text-[12.5px] text-muted">
+                    {e.resourceType}
+                    {e.resourceId && <span className="font-mono"> {e.resourceId}</span>}
+                    {e.sourceService && <span> · {e.sourceService}</span>}
+                  </p>
                 </div>
-                <span className="font-mono text-[12px] text-secondary min-w-[30px] text-right tabular-nums">
-                  {a.count}
-                </span>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ol>
+          {(timelineNextCursor || timelineLoading) && (
+            <button
+              type="button"
+              disabled={timelineLoading}
+              onClick={() => setTimelineCursor(timelineNextCursor!)}
+              className={cn(button.secondary, buttonSmall, 'mt-3')}
+            >
+              {timelineLoading ? 'Loading…' : 'Show older activity'}
+            </button>
+          )}
+        </section>
 
+        {/* What they do most */}
+        <section className={cn(card, 'self-start p-5 sm:p-6')} aria-labelledby="top-title">
+          <h2 id="top-title" className="text-[15px] font-semibold text-primary">What they do most</h2>
+          <ul className="mt-4 flex flex-col gap-3.5">
+            {(topActions || []).map((a: { action: string; count: number }) => (
+              <li key={a.action}>
+                <div className="flex items-center justify-between gap-3">
+                  <ActionBadge action={a.action} />
+                  <span className="text-[12.5px] tabular-nums text-secondary">{a.count.toLocaleString()}</span>
+                </div>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover">
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (a.count / maxCount) * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

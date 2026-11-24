@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { aiOrchestratorService } from '../modules/ai/services/ai-orchestrator.service';
 import { investigationRepository } from '../models/investigation.repository';
 import { z } from 'zod';
+import { controllerLogger } from '../config/logger';
 
 const investigateSchema = z.object({
   query: z.string().min(5).max(500),
@@ -20,18 +21,21 @@ export const investigate = async (req: Request, res: Response, next: NextFunctio
 
     const report = await aiOrchestratorService.investigate(tenantId, query, actor);
 
-    // Persist the completed investigation — fire and forget pattern:
-    // we don't await this so the response isn't delayed by the DB write.
-    investigationRepository.save({
-      tenantId,
-      query,
-      actor: actor ?? null,
-      summary:         report?.summary         ?? '',
-      findings:        report?.findings        ?? [],
-      recommendations: report?.recommendations ?? [],
-    }).catch(() => {
-      // Non-fatal — the user still gets their report even if persistence fails.
-    });
+    // Save it before replying, so the History page (which the browser refreshes as soon as
+    // this reply arrives) already includes it. One insert is tiny next to the AI call.
+    try {
+      await investigationRepository.save({
+        tenantId,
+        query,
+        actor: actor ?? null,
+        summary:         report?.summary         ?? '',
+        findings:        report?.findings        ?? [],
+        recommendations: report?.recommendations ?? [],
+      });
+    } catch (err) {
+      // Non-fatal — the user still gets their report even if saving it fails.
+      controllerLogger.error({ err }, 'Could not save investigation');
+    }
 
     res.status(200).json({ success: true, data: report });
   } catch (error) {

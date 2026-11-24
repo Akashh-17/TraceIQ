@@ -1,4 +1,6 @@
 import { Component, type ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { EmptyState } from './EmptyState';
 
 interface Props {
   children: ReactNode;
@@ -25,15 +27,12 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.failed) return this.props.children;
 
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4">
-        <p className="kicker">Something went wrong on this page.</p>
-        <button
-          onClick={() => window.location.reload()}
-          className="px-4 py-1.5 border border-border font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors rounded-[4px]"
-        >
-          Reload
-        </button>
-      </div>
+      <EmptyState
+        icon={<TriangleAlert className="h-5 w-5" />}
+        title="This page hit a problem"
+        description="Something on this page failed to load. Reloading usually fixes it; the rest of TraceIQ still works."
+        action={{ label: 'Reload page', onClick: () => window.location.reload() }}
+      />
     );
   }
 }

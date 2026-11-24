@@ -13,6 +13,11 @@ export const detectionsApi = {
     const { data } = await api.get('/api/v1/detections', { params });
     return data;
   },
+  // Counts per severity and status, e.g. { open: 3, high: 2, ... }
+  summary: async (): Promise<{ high: number; medium: number; low: number; open: number; acknowledged: number; resolved: number }> => {
+    const { data } = await api.get('/api/v1/detections/summary');
+    return data.data;
+  },
   updateStatus: async (id: string, status: string) => {
     const { data } = await api.patch(`/api/v1/detections/${id}/status`, { status });
     return data.data;

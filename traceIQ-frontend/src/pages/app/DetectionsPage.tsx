@@ -1,96 +1,99 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { ShieldAlert } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { SearchX, ShieldCheck, Sparkles } from 'lucide-react';
 import { detectionsApi } from '../../api/detections.api';
 import { DateRangeFilter, type DateRangeDays, daysToFromDate } from '../../components/shared/DateRangeFilter';
-import { SeverityBadge } from '../../components/shared/Badges';
+import { SeverityBadge, StatusBadge } from '../../components/shared/Badges';
 import { RelativeTime } from '../../components/shared/RelativeTime';
-import { InvestigationPanel } from '../../components/detections/InvestigationPanel';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { Pagination } from '../../components/ui/Pagination';
+import { Loading } from '../../components/ui/Section';
+import { button, buttonSmall, card, field } from '../../components/ui/styles';
+import { useAiPanel } from '../../store/ai.store';
+import { useAuthStore } from '../../store/auth.store';
+import { canRunAi } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
-const SEVERITY_OPTIONS = ['', 'HIGH', 'MEDIUM', 'LOW'];
-const STATUS_OPTIONS   = ['', 'OPEN', 'ACKNOWLEDGED', 'RESOLVED'];
-
-const NEXT_STATUS: Record<string, string> = {
-  OPEN:         'ACKNOWLEDGED',
-  ACKNOWLEDGED: 'RESOLVED',
-  RESOLVED:     'OPEN',
+// An alert moves Open → Acknowledged (someone's on it) → Resolved, and can be re-opened.
+const NEXT_STATUS: Record<string, { status: string; label: string }> = {
+  OPEN:         { status: 'ACKNOWLEDGED', label: 'Acknowledge' },
+  ACKNOWLEDGED: { status: 'RESOLVED',     label: 'Resolve' },
+  RESOLVED:     { status: 'OPEN',         label: 'Re-open' },
 };
 
-const NEXT_STATUS_LABEL: Record<string, string> = {
-  OPEN:         'Acknowledge',
-  ACKNOWLEDGED: 'Resolve',
-  RESOLVED:     'Re-open',
+// The detection rules, in plain words (they run in the worker: modules/detection/detection.rules.ts).
+const RULES = [
+  { name: 'MULTIPLE_FAILED_LOGINS', severity: 'HIGH', title: 'Repeated failed logins', when: '5 or more failed logins by one person within 10 minutes.' },
+  { name: 'BULK_DATA_EXPORT', severity: 'MEDIUM', title: 'Large data export', when: 'One export of more than 1,000 records.' },
+  { name: 'AFTER_HOURS_ADMIN_ACTIVITY', severity: 'LOW', title: 'Admin work after hours', when: 'A workspace admin does anything before 08:00 or after 18:59 in your workspace’s time zone.' },
+];
+const RULE_TITLE: Record<string, string> = Object.fromEntries(RULES.map(r => [r.name, r.title]));
+
+// The coloured edge on each alert.
+const SEV_EDGE: Record<string, string> = {
+  HIGH:   'before:bg-sev-high',
+  MEDIUM: 'before:bg-sev-med',
+  LOW:    'before:bg-sev-low',
 };
 
-const SEV_DOT: Record<string, string> = {
-  HIGH:   'bg-sev-high',
-  MEDIUM: 'bg-sev-med',
-  LOW:    'bg-sev-low',
-};
+interface Detection {
+  id: string;
+  ruleName: string;
+  severity: string;
+  status: string;
+  actor: string;
+  triggeredAt: string;
+  supportingEventIds?: string[];
+}
 
-const STATUS_BADGE: Record<string, string> = {
-  OPEN:         'bg-sev-high/10 text-sev-high border-sev-high/20',
-  ACKNOWLEDGED: 'bg-status-ack/10 text-status-ack border-status-ack/20',
-  RESOLVED:     'bg-status-resolved/10 text-status-resolved border-status-resolved/20',
-};
-
-const selectCls =
-  'bg-input border border-border text-primary text-[12px] px-3 py-1.5 rounded-[4px] focus:outline-none focus:border-accent transition-colors font-mono uppercase tracking-[0.08em]';
-
-const paginationBtn =
-  'px-4 py-1.5 border border-border font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed rounded-[4px]';
+const NO_FILTERS = { severity: '', status: '', dateRange: null as DateRangeDays };
 
 export function DetectionsPage() {
   const qc = useQueryClient();
   const [searchParams] = useSearchParams();
-  const [cursor, setCursor]           = useState<string | undefined>(undefined);
-  const [history, setHistory]         = useState<string[]>([]);
-  const [severityFilter, setSeverityFilter] = useState('');
-  const [statusFilter, setStatusFilter]     = useState('');
-  const [dateRange, setDateRange]           = useState<DateRangeDays>(null);
-  const [appliedFilters, setAppliedFilters] = useState({ severity: '', status: '', dateRange: null as DateRangeDays });
+  const [cursor, setCursor]   = useState<string | undefined>(undefined);
+  const [history, setHistory] = useState<string[]>([]);
+  // Every filter applies as soon as you pick it.
+  const [filters, setFilters] = useState(NO_FILTERS);
 
+  const { open: panelOpen, actor: investigationActor, openAi } = useAiPanel();
+  // Only roles that can run the AI get the AI buttons; others would just hit a wall.
+  const aiAllowed = canRunAi(useAuthStore(state => state.user?.role));
+
+  // Old links like /detections?actor=someone still open the AI panel for that person.
   const actorFromUrl = searchParams.get('actor');
-  const [panelOpen, setPanelOpen]               = useState(!!actorFromUrl);
-  const [investigationActor, setInvestigationActor] = useState<string | null>(actorFromUrl);
-
   useEffect(() => {
-    if (actorFromUrl) {
-      setInvestigationActor(actorFromUrl);
-      setPanelOpen(true);
-    }
-  }, [actorFromUrl]);
+    if (actorFromUrl && aiAllowed) openAi(actorFromUrl);
+  }, [actorFromUrl, aiAllowed, openAi]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['detections', cursor, appliedFilters],
+    queryKey: ['detections', cursor, filters],
     queryFn: () =>
       detectionsApi.getDetections({
         cursor,
         limit: 15,
-        severity: appliedFilters.severity || undefined,
-        status:   appliedFilters.status   || undefined,
-        from:     daysToFromDate(appliedFilters.dateRange),
+        severity: filters.severity || undefined,
+        status:   filters.status   || undefined,
+        from:     daysToFromDate(filters.dateRange),
       }),
     // New alerts are raised in the background by the worker, so poll for them.
     refetchInterval: 5000,
   });
 
   const updateStatusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      detectionsApi.updateStatus(id, status),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['detections'] });
-    },
+    mutationFn: ({ id, status }: { id: string; status: string }) => detectionsApi.updateStatus(id, status),
+    // Refreshes this list and the sidebar's open-alerts badge.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['detections'] }),
   });
 
-  const handleApplyFilters = () => {
+  const changeFilters = (next: Partial<typeof NO_FILTERS>) => {
     setCursor(undefined);
     setHistory([]);
-    setAppliedFilters({ severity: severityFilter, status: statusFilter, dateRange });
+    setFilters(f => ({ ...f, ...next }));
   };
+
+  const isFiltered = !!(filters.severity || filters.status || filters.dateRange);
 
   const handleNext = () => {
     if (data?.meta?.nextCursor) {
@@ -100,187 +103,144 @@ export function DetectionsPage() {
   };
 
   const handlePrev = () => {
-    if (history.length > 0) {
-      const newHistory = [...history];
-      const prevCursor = newHistory.pop();
-      setHistory(newHistory);
-      setCursor(prevCursor === '' ? undefined : prevCursor);
-    }
+    const newHistory = [...history];
+    const prevCursor = newHistory.pop();
+    setHistory(newHistory);
+    setCursor(prevCursor === '' ? undefined : prevCursor);
   };
 
-  const handleOpenInvestigation = (actor: string) => {
-    setInvestigationActor(actor);
-    setPanelOpen(true);
-  };
+  const alerts: Detection[] = data?.data ?? [];
 
   return (
-    <div className="flex flex-col h-full gap-0 animate-blur-fade-in">
-
-      {/* Page header */}
-      <div className="flex items-start justify-between pb-6">
-        <div>
-          <p className="kicker mb-3">03 / Security Alerts</p>
-          <h1 className="font-heading text-5xl font-medium leading-tight text-gradient">
-            Detections
-          </h1>
-        </div>
-        <button
-          onClick={() => setPanelOpen(true)}
-          className="mt-2 flex items-center gap-2 border border-accent-ai/40 bg-accent-ai/10 text-accent-ai rounded-[4px] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.15em] hover:bg-accent-ai/20 transition-colors"
-        >
-          <span className="w-1.5 h-1.5 bg-accent-ai" />
-          AI Investigate
-        </button>
-      </div>
-
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-3 pb-4 border-b border-border mb-0">
-        <DateRangeFilter value={dateRange} onChange={days => {
-          setDateRange(days);
-          setCursor(undefined);
-          setHistory([]);
-          setAppliedFilters(f => ({ ...f, dateRange: days }));
-        }} />
+    <div className="flex flex-col gap-4 animate-blur-fade-in">
+      <div className="flex flex-wrap items-center gap-2">
+        <DateRangeFilter value={filters.dateRange} onChange={days => changeFilters({ dateRange: days })} />
         <select
-          className={selectCls}
-          value={severityFilter}
-          onChange={e => setSeverityFilter(e.target.value)}
+          aria-label="Severity"
+          className={cn(field, 'w-auto pr-8')}
+          value={filters.severity}
+          onChange={e => changeFilters({ severity: e.target.value })}
         >
-          {SEVERITY_OPTIONS.map(s => (
-            <option key={s} value={s}>{s || 'All Severities'}</option>
-          ))}
+          <option value="">Any severity</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
         </select>
         <select
-          className={selectCls}
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value)}
+          aria-label="Status"
+          className={cn(field, 'w-auto pr-8')}
+          value={filters.status}
+          onChange={e => changeFilters({ status: e.target.value })}
         >
-          {STATUS_OPTIONS.map(s => (
-            <option key={s} value={s}>{s || 'All Statuses'}</option>
-          ))}
+          <option value="">Any status</option>
+          <option value="OPEN">Open</option>
+          <option value="ACKNOWLEDGED">Acknowledged</option>
+          <option value="RESOLVED">Resolved</option>
         </select>
-        <button
-          onClick={handleApplyFilters}
-          className="px-4 py-1.5 border border-border font-mono text-[10px] uppercase tracking-[0.15em] text-secondary hover:text-primary transition-colors rounded-[4px]"
-        >
-          Apply
-        </button>
+        {isFiltered && (
+          <button type="button" onClick={() => changeFilters(NO_FILTERS)} className={button.ghost}>Clear</button>
+        )}
       </div>
 
-      {/* Content */}
       {isLoading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="kicker">Loading detections…</p>
-        </div>
-      ) : (data?.data || []).length === 0 ? (
-        <EmptyState
-          title="No detections triggered"
-          description="When your audit events match security rules, alerts will appear here."
-          icon={<ShieldAlert size={32} />}
-        >
-          <div className="text-left bg-input border border-border p-4">
-            <p className="kicker mb-3">Active Rules Engine</p>
-            <ul className="flex flex-col gap-2 list-none pl-0">
-              <li className="font-mono text-[12px] text-secondary">
-                <strong className="text-sev-high">MULTIPLE_FAILED_LOGINS</strong>
-                {' (HIGH) — 5+ failed logins by one actor within 10 mins'}
-              </li>
-              <li className="font-mono text-[12px] text-secondary">
-                <strong className="text-sev-med">BULK_DATA_EXPORT</strong>
-                {' (MEDIUM) — A data export of more than 1,000 records'}
-              </li>
-              <li className="font-mono text-[12px] text-secondary">
-                <strong className="text-sev-low">AFTER_HOURS_ADMIN_ACTIVITY</strong>
-                {' (LOW) — Admin activity before 08:00 or after 18:59 (workspace time zone)'}
-              </li>
+        <Loading label="Loading alerts…" />
+      ) : alerts.length === 0 ? (
+        isFiltered ? (
+          <EmptyState
+            icon={<SearchX className="h-5 w-5" />}
+            title="No alerts match these filters"
+            description="Try another severity or status, or a wider time range."
+            action={{ label: 'Clear filters', onClick: () => changeFilters(NO_FILTERS) }}
+          />
+        ) : (
+          <EmptyState
+            icon={<ShieldCheck className="h-5 w-5" />}
+            title="No suspicious activity yet"
+            description="TraceIQ checks every event as it arrives. When one of these rules is broken, an alert appears here within seconds."
+          >
+            <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+              {RULES.map(rule => (
+                <li key={rule.name} className="flex items-start gap-3 px-4 py-3">
+                  <SeverityBadge severity={rule.severity} />
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-medium text-primary">{rule.title}</p>
+                    <p className="mt-0.5 text-[12.5px] text-muted">{rule.when}</p>
+                  </div>
+                </li>
+              ))}
             </ul>
-          </div>
-        </EmptyState>
+          </EmptyState>
+        )
       ) : (
-        <div className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 overflow-y-auto">
-            {(data?.data || []).map((d: any) => {
-              const isSelected = investigationActor === d.actor && panelOpen;
+        <div>
+          <ul className={cn(card, 'overflow-hidden')}>
+            {alerts.map(d => {
+              const next = NEXT_STATUS[d.status];
+              const eventCount = d.supportingEventIds?.length ?? 0;
+              const isSelected = panelOpen && investigationActor === d.actor;
               return (
-                <div
+                <li
                   key={d.id}
-                  onClick={() => handleOpenInvestigation(d.actor)}
                   className={cn(
-                    'flex items-center gap-4 py-5 border-b border-border cursor-pointer transition-colors',
-                    isSelected ? 'bg-accent-ai/5' : 'hover:bg-elevated/50'
+                    // before: draws the severity edge on the left
+                    'relative flex flex-col gap-3 border-b border-border-muted px-5 py-4 last:border-b-0 sm:flex-row sm:items-center',
+                    'before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full',
+                    SEV_EDGE[d.severity],
+                    isSelected && 'bg-accent/5',
                   )}
                 >
-                  {/* Severity dot */}
-                  <span className={cn('w-2 h-2 shrink-0', SEV_DOT[d.severity])} />
-
-                  {/* Body */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[14.5px] font-medium text-primary" title={d.ruleName}>
+                        {RULE_TITLE[d.ruleName] ?? d.ruleName}
+                      </p>
                       <SeverityBadge severity={d.severity} />
-                      <span className="font-mono text-[14px] text-primary truncate">
-                        {d.ruleName}
-                      </span>
                     </div>
-                    <div className="flex items-center gap-2.5 font-mono text-[12px] text-secondary">
-                      <span className="text-code">{d.actor}</span>
-                      <span className="text-muted">·</span>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
+                      <Link to={`/actors/${encodeURIComponent(d.actor)}`} className="font-mono text-[13px] text-secondary hover:text-primary">
+                        {d.actor}
+                      </Link>
+                      <span aria-hidden="true">·</span>
                       <RelativeTime date={d.triggeredAt} />
-                      {d.supportingEventIds?.length > 0 && (
+                      {eventCount > 0 && (
                         <>
-                          <span className="text-muted">·</span>
-                          <span>
-                            {d.supportingEventIds.length} {d.supportingEventIds.length === 1 ? 'event' : 'events'}
-                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{eventCount} {eventCount === 1 ? 'event' : 'events'}</span>
                         </>
                       )}
-                    </div>
+                    </p>
                   </div>
 
-                  {/* Status + action */}
-                  <div
-                    className="flex flex-col items-end gap-2 shrink-0"
-                    onClick={e => e.stopPropagation()}
-                  >
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 border font-mono text-[10px] uppercase tracking-[0.12em]',
-                        STATUS_BADGE[d.status] ?? 'border-border text-secondary'
-                      )}
-                    >
-                      {d.status}
-                    </span>
-                    <button
-                      disabled={updateStatusMutation.isPending}
-                      onClick={() =>
-                        updateStatusMutation.mutate({ id: d.id, status: NEXT_STATUS[d.status] })
-                      }
-                      className="font-mono text-[10px] uppercase tracking-[0.12em] text-secondary hover:text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      {NEXT_STATUS_LABEL[d.status]} →
-                    </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <StatusBadge status={d.status} />
+                    {next && (
+                      <button
+                        type="button"
+                        disabled={updateStatusMutation.isPending}
+                        onClick={() => updateStatusMutation.mutate({ id: d.id, status: next.status })}
+                        className={cn(button.secondary, buttonSmall)}
+                      >
+                        {next.label}
+                      </button>
+                    )}
+                    {aiAllowed && (
+                      <button type="button" onClick={() => openAi(d.actor)} className={cn(button.ai, buttonSmall)}>
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Ask AI
+                      </button>
+                    )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
-
-          <div className="flex justify-end items-center gap-2 pt-4 border-t border-border mt-2">
-            <button onClick={handlePrev} disabled={history.length === 0} className={paginationBtn}>
-              ← Previous
-            </button>
-            <button onClick={handleNext} disabled={!data?.meta?.nextCursor} className={paginationBtn}>
-              Next →
-            </button>
-          </div>
+          </ul>
+          <Pagination
+            hasPrev={history.length > 0}
+            hasNext={!!data?.meta?.nextCursor}
+            onPrev={handlePrev}
+            onNext={handleNext}
+          />
         </div>
       )}
-
-      <InvestigationPanel
-        isOpen={panelOpen}
-        actor={investigationActor}
-        onClose={() => setPanelOpen(false)}
-      />
     </div>
   );
 }
-
