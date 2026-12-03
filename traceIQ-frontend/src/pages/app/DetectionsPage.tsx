@@ -4,15 +4,18 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { SearchX, ShieldCheck, Sparkles } from 'lucide-react';
 import { detectionsApi } from '../../api/detections.api';
 import { DateRangeFilter, type DateRangeDays, daysToFromDate } from '../../components/shared/DateRangeFilter';
-import { SeverityBadge, StatusBadge } from '../../components/shared/Badges';
+import { RiskRing, SeverityBadge, StatusBadge } from '../../components/shared/Badges';
 import { RelativeTime } from '../../components/shared/RelativeTime';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { LoadError } from '../../components/shared/LoadError';
 import { Pagination } from '../../components/ui/Pagination';
 import { Loading } from '../../components/ui/Section';
 import { button, buttonSmall, card, field } from '../../components/ui/styles';
 import { useAiPanel } from '../../store/ai.store';
 import { useAuthStore } from '../../store/auth.store';
-import { canRunAi } from '@/lib/permissions';
+import { canManageDetections, canRunAi } from '@/lib/permissions';
+import { useRules } from '@/lib/rules';
+import { incidentCode } from '@/lib/incidents';
 import { cn } from '@/lib/utils';
 
 // An alert moves Open → Acknowledged (someone's on it) → Resolved, and can be re-opened.
@@ -21,14 +24,6 @@ const NEXT_STATUS: Record<string, { status: string; label: string }> = {
   ACKNOWLEDGED: { status: 'RESOLVED',     label: 'Resolve' },
   RESOLVED:     { status: 'OPEN',         label: 'Re-open' },
 };
-
-// The detection rules, in plain words (they run in the worker: modules/detection/detection.rules.ts).
-const RULES = [
-  { name: 'MULTIPLE_FAILED_LOGINS', severity: 'HIGH', title: 'Repeated failed logins', when: '5 or more failed logins by one person within 10 minutes.' },
-  { name: 'BULK_DATA_EXPORT', severity: 'MEDIUM', title: 'Large data export', when: 'One export of more than 1,000 records.' },
-  { name: 'AFTER_HOURS_ADMIN_ACTIVITY', severity: 'LOW', title: 'Admin work after hours', when: 'A workspace admin does anything before 08:00 or after 18:59 in your workspace’s time zone.' },
-];
-const RULE_TITLE: Record<string, string> = Object.fromEntries(RULES.map(r => [r.name, r.title]));
 
 // The coloured edge on each alert.
 const SEV_EDGE: Record<string, string> = {
@@ -45,6 +40,9 @@ interface Detection {
   actor: string;
   triggeredAt: string;
   supportingEventIds?: string[];
+  // The case this alert belongs to, and the person's current risk.
+  incident?: { id: string; number: number } | null;
+  actorRisk?: { score: number; band: string };
 }
 
 const NO_FILTERS = { severity: '', status: '', dateRange: null as DateRangeDays };
@@ -57,9 +55,17 @@ export function DetectionsPage() {
   // Every filter applies as soon as you pick it.
   const [filters, setFilters] = useState(NO_FILTERS);
 
+  // The workspace's rules: alerts show a rule's title, and the empty state lists what is being watched.
+  const { data: rules } = useRules();
+  const ruleTitle = (key: string) => rules?.find(r => r.key === key)?.title ?? key;
+  const activeRules = (rules ?? []).filter(r => r.enabled);
+
   const { open: panelOpen, actor: investigationActor, openAi } = useAiPanel();
   // Only roles that can run the AI get the AI buttons; others would just hit a wall.
-  const aiAllowed = canRunAi(useAuthStore(state => state.user?.role));
+  const role = useAuthStore(state => state.user?.role);
+  const aiAllowed = canRunAi(role);
+  // Acknowledge / Resolve / Re-open: admins and analysts (the server checks MANAGE_DETECTIONS)
+  const canTriage = canManageDetections(role);
 
   // Old links like /detections?actor=someone still open the AI panel for that person.
   const actorFromUrl = searchParams.get('actor');
@@ -67,7 +73,7 @@ export function DetectionsPage() {
     if (actorFromUrl && aiAllowed) openAi(actorFromUrl);
   }, [actorFromUrl, aiAllowed, openAi]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['detections', cursor, filters],
     queryFn: () =>
       detectionsApi.getDetections({
@@ -144,6 +150,8 @@ export function DetectionsPage() {
 
       {isLoading ? (
         <Loading label="Loading alerts…" />
+      ) : error && !data ? (
+        <LoadError error={error} what="alerts" onRetry={() => refetch()} />
       ) : alerts.length === 0 ? (
         isFiltered ? (
           <EmptyState
@@ -157,18 +165,21 @@ export function DetectionsPage() {
             icon={<ShieldCheck className="h-5 w-5" />}
             title="No suspicious activity yet"
             description="TraceIQ checks every event as it arrives. When one of these rules is broken, an alert appears here within seconds."
+            secondaryAction={{ label: 'Manage rules', to: '/detections/rules' }}
           >
-            <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
-              {RULES.map(rule => (
-                <li key={rule.name} className="flex items-start gap-3 px-4 py-3">
-                  <SeverityBadge severity={rule.severity} />
-                  <div className="min-w-0">
-                    <p className="text-[13.5px] font-medium text-primary">{rule.title}</p>
-                    <p className="mt-0.5 text-[12.5px] text-muted">{rule.when}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {activeRules.length > 0 && (
+              <ul className="flex flex-col divide-y divide-border rounded-xl border border-border text-left">
+                {activeRules.slice(0, 5).map(rule => (
+                  <li key={rule.id} className="flex items-start gap-3 px-4 py-3">
+                    <SeverityBadge severity={rule.severity} />
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-medium text-primary">{rule.title}</p>
+                      <p className="mt-0.5 text-[12.5px] text-muted">{rule.description}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </EmptyState>
         )
       ) : (
@@ -189,12 +200,18 @@ export function DetectionsPage() {
                     isSelected && 'bg-accent/5',
                   )}
                 >
+                  {d.actorRisk && <RiskRing score={d.actorRisk.score} band={d.actorRisk.band} />}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-[14.5px] font-medium text-primary" title={d.ruleName}>
-                        {RULE_TITLE[d.ruleName] ?? d.ruleName}
+                        {ruleTitle(d.ruleName)}
                       </p>
                       <SeverityBadge severity={d.severity} />
+                      {d.incident && (
+                        <Link to={`/detections/incidents/${d.incident.id}`} className="font-mono text-[12px] text-muted hover:text-accent" title="Open the incident this alert belongs to">
+                          {incidentCode(d.incident.number)}
+                        </Link>
+                      )}
                     </div>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted">
                       <Link to={`/actors/${encodeURIComponent(d.actor)}`} className="font-mono text-[13px] text-secondary hover:text-primary">
@@ -213,7 +230,7 @@ export function DetectionsPage() {
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <StatusBadge status={d.status} />
-                    {next && (
+                    {next && canTriage && (
                       <button
                         type="button"
                         disabled={updateStatusMutation.isPending}
