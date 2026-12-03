@@ -16,7 +16,7 @@ const QUESTIONS = [
   },
   {
     q: 'Does the AI decide what is suspicious?',
-    a: 'No. Alerts come from clear rules you can explain — for example, five failed logins in ten minutes. The AI only explains alerts and answers your questions, using your company\'s real data, so every conclusion can be checked.',
+    a: 'No. Alerts come from clear rules you can read and edit — for example, five failed logins in ten minutes. The AI only investigates: it explains what happened using your company\'s real data, and every finding must cite the events behind it. A separate check removes any finding the data doesn\'t support, so every conclusion can be verified.',
   },
   {
     q: 'Can other companies see my data?',
@@ -24,7 +24,7 @@ const QUESTIONS = [
   },
   {
     q: 'Can I try it without connecting my own services?',
-    a: 'Yes. TraceIQ comes with a simulator that plays a 150-person company: it sends two months of realistic activity through the API, then keeps the company working live and can stage attacks on demand.',
+    a: 'Yes. TraceIQ comes with a simulator that plays a 150-person company: it sends two months of realistic activity through the API, then keeps the company working live and can stage attacks on demand, including a full account takeover that becomes one incident you can investigate.',
   },
 ];
 

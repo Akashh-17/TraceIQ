@@ -13,10 +13,10 @@ import { cn } from '@/lib/utils';
 // Mirrors the backend's role map (traceIQ-backend/src/types/rbac.types.ts).
 // SUPER_ADMIN is TraceIQ staff only and shown read-only.
 const ROLES = [
-  { value: 'VIEWER',       can: 'Sees the overview dashboard.' },
-  { value: 'ANALYST',      can: 'Also browses the audit log, alerts and people.' },
-  { value: 'AUDITOR',      can: 'Also exports events and asks the AI to investigate.' },
-  { value: 'TENANT_ADMIN', can: 'Everything, plus inviting people, changing roles and the API key.' },
+  { value: 'VIEWER',       can: 'Sees the overview: totals and charts, no individual activity.' },
+  { value: 'ANALYST',      can: 'Browses the audit log, alerts and people, and acknowledges or resolves alerts.' },
+  { value: 'AUDITOR',      can: 'Browses and exports the audit log and asks the AI to investigate. Read-only for alerts.' },
+  { value: 'TENANT_ADMIN', can: 'Everything: plus inviting people, changing roles and the API key.' },
 ];
 
 interface Member {

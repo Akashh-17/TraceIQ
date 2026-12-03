@@ -6,6 +6,7 @@ import { DateRangeFilter, type DateRangeDays, daysToFromDate } from '../../compo
 import { EventsTable } from '../../components/events/EventsTable';
 import { EventDetailDrawer } from '../../components/events/EventDetailDrawer';
 import { EmptyState } from '../../components/shared/EmptyState';
+import { LoadError } from '../../components/shared/LoadError';
 import { Pagination } from '../../components/ui/Pagination';
 import { Loading } from '../../components/ui/Section';
 import { button, card, field } from '../../components/ui/styles';
@@ -25,7 +26,7 @@ export function EventsPage() {
   const [dateRange, setDateRange]       = useState<DateRangeDays>(null);
   const [appliedFilters, setAppliedFilters] = useState({ actor: '', action: '', dateRange: null as DateRangeDays });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['events', cursor, appliedFilters],
     queryFn: () => eventsApi.getEvents({
       cursor,
@@ -130,6 +131,8 @@ export function EventsPage() {
 
       {isLoading ? (
         <Loading label="Loading events…" />
+      ) : error && !data ? (
+        <LoadError error={error} what="the audit log" onRetry={() => refetch()} />
       ) : events.length === 0 ? (
         isFiltered ? (
           <EmptyState
