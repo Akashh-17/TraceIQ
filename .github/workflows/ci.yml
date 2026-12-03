@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20            # matches the backend Dockerfile
+          node-version: 24            # matches the backend Dockerfile
           cache: npm
           cache-dependency-path: traceIQ-backend/package-lock.json
       - run: npm ci
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20            # matches the frontend Dockerfile
+          node-version: 24            # matches the frontend Dockerfile
           cache: npm
           cache-dependency-path: traceIQ-frontend/package-lock.json
       - run: npm ci
