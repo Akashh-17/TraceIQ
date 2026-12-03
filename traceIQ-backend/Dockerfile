@@ -1,5 +1,5 @@
 # ── Stage 1: Build ──────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # bcrypt uses native C bindings — needs compiler toolchain
@@ -9,8 +9,11 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 RUN npm ci
 
-# Generate Prisma client before compiling (types depend on it)
+# Generate Prisma client before compiling (types depend on it).
+# Prisma 7 reads its settings (schema path, database URL) from prisma.config.ts,
+# so it must be copied in along with the schema.
 COPY prisma ./prisma
+COPY prisma.config.ts ./
 RUN npx prisma generate
 
 # Compile TypeScript
@@ -19,7 +22,7 @@ COPY src ./src
 RUN npm run build
 
 # ── Stage 2: Production ──────────────────────────────────────────────────────
-FROM node:20-alpine AS production
+FROM node:24-alpine AS production
 WORKDIR /app
 
 # Still need build tools for bcrypt native binding
@@ -30,6 +33,8 @@ COPY package*.json ./
 RUN npm ci
 
 COPY prisma ./prisma
+# Without this file, `prisma migrate deploy` at start-up would not know the database URL
+COPY prisma.config.ts ./
 RUN npx prisma generate
 
 # Copy compiled output from builder

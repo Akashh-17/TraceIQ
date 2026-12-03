@@ -2,6 +2,7 @@
 //
 //   npm run attack -- brute-force
 //   npm run attack -- bulk-export --actor priya.sharma@finstack.com
+//   npm run attack -- account-takeover      (the full story: the best one for a demo)
 //   npm run attack -- after-hours | credential-stuffing | slow-exfiltration
 //
 // Uses the same incident builders as the dataset, on the company's real employees.
@@ -13,11 +14,12 @@ import type { Employee } from './people.ts';
 import { connectionFrom, sendBatch } from './client.ts';
 import { COMPANY_OPTIONS, loadCompany } from './company.ts';
 import { createIdCounter } from './event.ts';
-import { afterHoursAdmin, bruteForce, bulkExport, credentialStuffing, pickPeople, pickTargets, slowExfiltration } from './incidents.ts';
+import { accountTakeover, afterHoursAdmin, bruteForce, bulkExport, credentialStuffing, pickPeople, pickTargets, slowExfiltration } from './incidents.ts';
 import { createRandom } from './random.ts';
 import { HOUR, addDays, localDateOf, localHourOf, localMidnightUtc, weekdayOf } from './time.ts';
 
 const ATTACKS = {
+  'account-takeover': 'Failed logins, a login, a permission change, then big exports. TraceIQ raises alerts and groups them into ONE incident; open it and ask the AI to investigate.',
   'brute-force': 'Detected by TraceIQ (MULTIPLE_FAILED_LOGINS) — an alert appears within seconds.',
   'bulk-export': 'Detected by TraceIQ (BULK_DATA_EXPORT) — an alert appears within seconds.',
   'after-hours': 'Detected by TraceIQ (AFTER_HOURS_ADMIN_ACTIVITY) — an alert appears within seconds.',
@@ -57,6 +59,10 @@ const MINUTE = 60 * 1000;
 let events: ApiEvent[];
 
 switch (name) {
+  case 'account-takeover':
+    // Starts about 14 minutes ago so the whole story has already happened by now.
+    events = accountTakeover(person(exporters), now - 14 * MINUTE, random, nextId);
+    break;
   case 'brute-force':
     events = bruteForce(person(staff), now, random, nextId);
     break;

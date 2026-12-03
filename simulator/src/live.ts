@@ -68,15 +68,22 @@ let rejected = 0;
 let sending = false;
 let stopping = false;
 
+// TraceIQ accepts at most this many events per request.
+const MAX_BATCH = 500;
+
 async function flush() {
   if (sending || buffer.length === 0) return;
   sending = true;
-  const batch = buffer;
-  buffer = [];
   try {
-    const result = await sendBatch(conn, batch, (reason, seconds) => console.log(`  waiting ${seconds}s: ${reason}`));
-    sent += result.accepted;
-    rejected += result.rejected.length;
+    // While a send is waiting (e.g. TraceIQ said 503: queue full), new events keep
+    // piling up in the buffer — possibly more than one request may carry. So send in
+    // chunks of at most 500 until the buffer is empty.
+    while (buffer.length > 0) {
+      const batch = buffer.splice(0, MAX_BATCH);
+      const result = await sendBatch(conn, batch, (reason, seconds) => console.log(`  waiting ${seconds}s: ${reason}`));
+      sent += result.accepted;
+      rejected += result.rejected.length;
+    }
   } finally {
     sending = false;
   }

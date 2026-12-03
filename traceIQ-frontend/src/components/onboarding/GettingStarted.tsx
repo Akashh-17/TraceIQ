@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, X, ArrowRight } from 'lucide-react';
 import { dashboardApi } from '../../api/dashboard.api';
 import { usersApi } from '../../api/users.api';
-import { investigationApi } from '../../api/detections.api';
+import { investigationsApi } from '../../api/investigations.api';
 import { api } from '../../api/axios';
 import { useAuthStore } from '../../store/auth.store';
 import { useAiPanel } from '../../store/ai.store';
@@ -34,7 +34,7 @@ export function GettingStarted() {
   const { data: users } = useQuery({ queryKey: ['users'], queryFn: usersApi.listUsers, enabled: show });
   const { data: history } = useQuery({
     queryKey: ['investigations', 'first'],
-    queryFn: () => investigationApi.listHistory({ limit: 1 }),
+    queryFn: () => investigationsApi.list({ limit: 1 }),
     enabled: show && canRunAi(user?.role),
   });
 

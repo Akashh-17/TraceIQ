@@ -24,6 +24,19 @@ import { healthLogger } from "../config/logger";
 
 const router = Router();
 
+// Each dependency check gets a deadline. A database or Redis that HANGS (instead of
+// failing) would otherwise make /health hang too, and the load balancer would see a
+// timeout with no detail. With a deadline, the slow dependency is reported as an error.
+const CHECK_TIMEOUT_MS = 2000;
+
+function withTimeout<T>(check: Promise<T>, name: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(name + ' did not answer within ' + CHECK_TIMEOUT_MS + ' ms')), CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([check, deadline]).finally(() => clearTimeout(timer));
+}
+
 router.get("/health", async (_req: Request, res: Response): Promise<void> => {
   const healthStatus: any = {
     status: "ok", // 'ok' | 'degraded' | 'error'
@@ -44,7 +57,7 @@ router.get("/health", async (_req: Request, res: Response): Promise<void> => {
   try {
     // SELECT 1 is the universal "are you there?" database ping.
     // It is extremely fast and doesn't touch any actual tables.
-    await prisma.$queryRaw`SELECT 1`;
+    await withTimeout(prisma.$queryRaw`SELECT 1`, 'Database');
     healthStatus.dependencies.database = "ok";
   } catch (err) {
     healthLogger.error({ err }, 'Database health check failed');
@@ -54,7 +67,7 @@ router.get("/health", async (_req: Request, res: Response): Promise<void> => {
 
   // ── 2. Check Redis (Cache) ───────────────────────────────────────────────────
   try {
-    const pingResult = await redisClient.ping();
+    const pingResult = await withTimeout(redisClient.ping(), 'Redis');
     if (pingResult === "PONG") {
       healthStatus.dependencies.redis = "ok";
     } else {
@@ -71,7 +84,7 @@ router.get("/health", async (_req: Request, res: Response): Promise<void> => {
   try {
     // We check if the queue is reachable by fetching job counts.
     // This confirms BullMQ can communicate with Redis.
-    await auditEventsQueue.getJobCounts();
+    await withTimeout(auditEventsQueue.getJobCounts(), 'Queue');
     healthStatus.dependencies.queue = "ok";
   } catch (err) {
     healthLogger.error({ err }, 'BullMQ health check failed');

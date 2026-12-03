@@ -24,13 +24,13 @@ const STEPS = [
   },
   {
     title: 'Suspicious patterns raise alerts',
-    text: 'Rules check every event the moment it arrives: repeated failed logins, unusually large exports, an admin changing things at night. A match becomes an alert, and your team is notified.',
-    tags: ['3 rules', 'webhooks'],
+    text: 'Rules you can edit and test on past data check every event the moment it arrives: repeated failed logins, unusually large exports, an admin changing things at night. A match raises an alert, and alerts for the same person group into one incident with a risk score.',
+    tags: ['editable rules', 'incidents'],
   },
   {
     title: 'AI explains what happened',
-    text: 'Ask a question in plain English. The AI investigator reads that person\'s real history and writes a short report: what happened, the evidence, and what to do next.',
-    tags: ['LangGraph', 'Gemini'],
+    text: 'Ask a question in plain English. The AI investigator plans its steps, reads that person\'s real history and writes a report where every finding cites the events behind it. Anything the data doesn\'t support is removed.',
+    tags: ['plans · verifies', 'Gemini'],
   },
 ];
 
@@ -113,7 +113,7 @@ const SCENES: ((active: boolean) => ReactNode)[] = [
           <span className="rounded bg-sev-high/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-sev-high">HIGH</span>
           <span className="font-mono text-[12.5px] text-primary">MULTIPLE_FAILED_LOGINS</span>
         </div>
-        <p className="mt-2 text-[13px] text-secondary">5 failures in 4 minutes · posted to Slack #security</p>
+        <p className="mt-2 text-[13px] text-secondary">5 failures in 4 minutes · added to incident INC-0042</p>
       </div>
     </Scene>
   ),
@@ -133,7 +133,7 @@ const SCENES: ((active: boolean) => ReactNode)[] = [
           Five failed logins in four minutes from an IP neha has never used, sent by a script.
         </p>
         <ul className="mt-3 flex flex-col gap-1.5 text-[12.5px] text-secondary">
-          <li>· All attempts from 203.0.113.45</li>
+          <li>· All attempts from 203.0.113.45 · 5 events cited</li>
           <li>· No successful login afterwards</li>
           <li>· Recommended: reset password, block IP</li>
         </ul>

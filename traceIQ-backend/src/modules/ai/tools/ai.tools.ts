@@ -30,6 +30,43 @@ export function clampLimit(limit: number | undefined, fallback: number, max: num
   return Math.min(Math.max(Math.trunc(limit), 1), max);
 }
 
+// Turns the model's optional "from"/"to" (ISO 8601 text) into a Prisma filter on the
+// event time. Anything that isn't a valid date is ignored rather than failing the tool.
+export function timeRange(from?: string, to?: string) {
+  const gte = from ? new Date(from) : undefined;
+  const lte = to ? new Date(to) : undefined;
+  const range = {
+    ...(gte && !Number.isNaN(gte.getTime()) && { gte }),
+    ...(lte && !Number.isNaN(lte.getTime()) && { lte }),
+  };
+  return Object.keys(range).length > 0 ? { createdAt: range } : {};
+}
+
+// Embeddings are long lists of numbers: useless to the model and they'd fill its context.
+function withoutEmbedding<T extends { embedding?: unknown }>(event: T) {
+  const { embedding, ...rest } = event;
+  return rest;
+}
+
+// What every event-listing tool returns: the events, plus whether MORE matched than were
+// returned. Without that flag the model can't tell "these are all the failed logins"
+// from "these are the first 20 of 3,000", and might claim coverage it doesn't have.
+export function eventList(events: unknown[], moreAvailable: boolean): string {
+  return JSON.stringify({
+    returned: events.length,
+    moreAvailable,
+    ...(moreAvailable && {
+      note: 'More events match than were returned. Narrow the time range, or say your findings cover only these events.',
+    }),
+    events,
+  });
+}
+
+const timeArgs = {
+  from: z.string().optional().describe('Only events at or after this time (ISO 8601 UTC, e.g. 2026-11-24T00:00:00Z)'),
+  to: z.string().optional().describe('Only events at or before this time (ISO 8601 UTC)'),
+};
+
 /**
  * Creates tenant-scoped tools for a single investigation.
  * tenantId is closed over — the LLM can never supply or override it.
@@ -54,94 +91,97 @@ export function createTools(tenantId: string) {
   );
 
   const exactSearchTool = tool(
-    async ({ actor, action, limit }) => {
-      const events = await prisma.auditEvent.findMany({
+    async ({ actor, action, from, to, limit }) => {
+      const take = clampLimit(limit, 20, MAX_EVENTS);
+      // One extra row tells us whether more events matched than we return.
+      const rows = await prisma.auditEvent.findMany({
         where: {
           tenantId,
           ...(actor && { actor }),
           ...(action && { action }),
+          ...timeRange(from, to),
         },
-        orderBy: { createdAt: 'desc' },
-        take: clampLimit(limit, 20, MAX_EVENTS),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: take + 1,
       });
-      const cleanEvents = events.map((e) => {
-        const { embedding, ...rest } = e as any;
-        return rest;
-      });
-      return JSON.stringify(cleanEvents);
+      return eventList(rows.slice(0, take).map(withoutEmbedding), rows.length > take);
     },
     {
       name: 'exact_search',
-      description: 'Queries the audit log database for exact matches (e.g. all events by a specific actor or action).',
+      description: 'Queries the audit log for exact matches (e.g. all events by a specific actor or action), newest first, optionally within a time range. Says if more events matched than were returned.',
       schema: z.object({
         actor: z.string().optional().describe('Filter by actor (email or ID)'),
         action: z.string().optional().describe('Filter by action name (e.g. LOGIN_FAILED)'),
+        ...timeArgs,
         limit: z.number().optional().describe(`Max number of events to return (up to ${MAX_EVENTS})`),
       }),
     }
   );
 
   const semanticSearchTool = tool(
-    async ({ concept, limit }) => {
+    async ({ concept, from, to, limit }) => {
       const queryEmbedding = await embeddingService.generateEmbedding(concept);
-      if (!queryEmbedding || queryEmbedding.length === 0) return '[]';
+      if (!queryEmbedding || queryEmbedding.length === 0) {
+        return JSON.stringify({ events: [], note: 'Semantic search is unavailable right now. Use exact_search or get_timeline.' });
+      }
 
+      // Only events that HAVE an embedding can be compared. Without this filter, events
+      // with no embedding scored 0 and could still be returned as "matches" with no
+      // relevance at all. (Only live events are embedded; history is searchable by filters.)
       const candidates = await prisma.auditEvent.findMany({
-        where: { tenantId },
-        orderBy: { createdAt: 'desc' },
+        where: { tenantId, embedding: { isEmpty: false }, ...timeRange(from, to) },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 500,
       });
+      if (candidates.length === 0) {
+        return JSON.stringify({
+          events: [],
+          note: 'No events in this range have embeddings (only recent live events are embedded). Use exact_search or get_timeline instead.',
+        });
+      }
 
-      const scoredEvents = candidates.map((event) => {
-        let score = 0;
-        const emb = (event as any).embedding;
-        if (emb && emb.length > 0) {
-          score = cosineSimilarity(queryEmbedding, emb);
-        }
-        return { event, score };
+      const results = candidates
+        .map(event => ({ event, score: cosineSimilarity(queryEmbedding, event.embedding) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, clampLimit(limit, 5, MAX_SEMANTIC_RESULTS))
+        .map(({ event, score }) => ({ ...withoutEmbedding(event), similarityScore: score }));
+
+      return JSON.stringify({
+        searchedRecentEvents: candidates.length, // the newest 500 embedded events at most
+        events: results,
       });
-
-      scoredEvents.sort((a, b) => b.score - a.score);
-
-      const results = scoredEvents.slice(0, clampLimit(limit, 5, MAX_SEMANTIC_RESULTS)).map(({ event, score }) => {
-        const { embedding, ...rest } = event as any;
-        return { ...rest, similarityScore: score };
-      });
-
-      return JSON.stringify(results);
     },
     {
       name: 'semantic_search',
-      description: 'Performs an AI semantic search (RAG) to find events related to a fuzzy concept (e.g. "unauthorized access").',
+      description: 'AI semantic search (RAG): finds recent events related to a fuzzy concept (e.g. "unauthorized access"). Only covers recent live events that have embeddings; use exact_search for history.',
       schema: z.object({
         concept: z.string().describe('The natural language concept to search for'),
+        ...timeArgs,
         limit: z.number().optional().describe(`Max number of events to return (up to ${MAX_SEMANTIC_RESULTS})`),
       }),
     }
   );
 
   const getTimelineTool = tool(
-    async ({ actor, limit }) => {
+    async ({ actor, from, to, limit }) => {
+      const take = clampLimit(limit, 20, MAX_EVENTS);
       // Fetch the NEWEST events (desc + take), then flip them into time order.
       // Sorting ascending with take would return the actor's oldest events instead,
       // which for an investigation means weeks-old activity rather than the incident.
-      const events = await prisma.auditEvent.findMany({
-        where: { tenantId, actor },
-        orderBy: { createdAt: 'desc' },
-        take: clampLimit(limit, 20, MAX_EVENTS),
+      const rows = await prisma.auditEvent.findMany({
+        where: { tenantId, actor, ...timeRange(from, to) },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: take + 1,
       });
-      events.reverse();
-      const cleanEvents = events.map((e) => {
-        const { embedding, ...rest } = e as any;
-        return rest;
-      });
-      return JSON.stringify(cleanEvents);
+      const events = rows.slice(0, take).reverse().map(withoutEmbedding);
+      return eventList(events, rows.length > take);
     },
     {
       name: 'get_timeline',
-      description: 'Gets chronological audit events for an actor to build a historical timeline.',
+      description: 'Gets an actor\'s audit events in time order (the most recent ones, optionally within a time range) to build a timeline. Says if older events were left out.',
       schema: z.object({
         actor: z.string().describe('The email or ID of the actor'),
+        ...timeArgs,
         limit: z.number().optional().describe(`Max events to return (up to ${MAX_EVENTS})`),
       }),
     }

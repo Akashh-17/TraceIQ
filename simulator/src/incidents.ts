@@ -93,6 +93,38 @@ export function slowExfiltration(person: Employee, momentsMs: number[], random: 
     { recordsCount: random.int(500, 950), format: 'csv', ip: person.officeIp }));
 }
 
+// Account takeover: the full story in about fifteen minutes. An attacker guesses the
+// password, gets in, gives the account admin rights, then downloads far more than the person
+// ever would. Several of these steps raise TraceIQ alerts on their own, so one person ends up
+// with a single incident holding related alerts, which is the case the AI investigator is for.
+export function accountTakeover(victim: Employee, startMs: number, random: Random, nextId: NextId): ApiEvent[] {
+  const ip = attackerIp(random);
+  const sessionId = nextId('sess');
+  const meta = { ip, device: 'python-requests/2.31', location: 'Unknown' };
+  const events: ApiEvent[] = [];
+  let at = startMs;
+
+  // 1. Guessing the password.
+  for (let i = random.int(6, 9); i > 0; i--) {
+    events.push(makeEvent(victim.email, at, 'LOGIN_FAILED', 'AUTH_SERVICE', 'session', sessionId, { ...meta, reason: 'wrong_password' }));
+    at += random.float(15, 45) * 1000;
+  }
+  // 2. It works.
+  at += random.float(20, 60) * 1000;
+  events.push(makeEvent(victim.email, at, 'LOGIN_SUCCESS', 'AUTH_SERVICE', 'session', sessionId, meta));
+  // 3. The account is made an admin.
+  at += random.float(1, 3) * MINUTE;
+  events.push(makeEvent(victim.email, at, 'PERMISSION_CHANGED', 'IDENTITY_SERVICE', 'user', nextId('usr'),
+    { ...meta, from_role: victim.role, to_role: 'ADMIN' }));
+  // 4. Everything out, in a few big pulls.
+  for (let i = random.int(2, 3); i > 0; i--) {
+    at += random.float(1, 4) * MINUTE;
+    events.push(makeEvent(victim.email, at, 'DATA_EXPORTED', 'REPORTING_SERVICE', 'customer', nextId('rpt'),
+      { recordsCount: random.int(4_000, 9_000), format: 'csv', ip }));
+  }
+  return events;
+}
+
 // ── Who each incident picks ───────────────────────────────────────────────────
 
 export function pickPeople(employees: Employee[]) {

@@ -1,50 +1,51 @@
 import Redis from 'ioredis';
-import { AuditEventJobData, DetectionContext, DetectionRule, TriggerResult } from './detection.types';
+import { AuditEventJobData, DetectionContext, DetectionRule, RuleLookup, TriggerResult } from './detection.types';
 import { detectionRules } from './detection.rules';
+import { RedisRuleStore, RuleStore } from './rule.store';
+import { databaseLookup } from './rule.lookup';
 import { detectionRepository } from '../../models/detection.repository';
 import { webhookService } from '../../services/webhook.service';
 import { logger } from '../../config/logger';
 
 // What the engine needs to save an alert and notify the customer. Passed in so tests
-// can use fakes instead of a real database and HTTP calls.
+// (and backtests) can use fakes instead of a real database and HTTP calls.
 export interface DetectionDeps {
   saveDetection: (data: Omit<TriggerResult, 'cooldownKey' | 'cooldownSeconds'> & { tenantId: string; triggeredAt: Date }) => Promise<any>;
   fireWebhook: (tenantId: string, detection: any) => Promise<void>;
 }
 
-// Claims a rule's cooldown, measured in EVENT time rather than wall-clock time.
-//
-// Why event time: when history is imported, days of events arrive within minutes.
-// A wall-clock cooldown ("quiet for 15 real minutes") would then silence every later
-// attack by the same actor in the import. Instead the key stores the event time of the
-// last alert, and a new alert is allowed once the events are far enough apart.
-//
-// Redis runs a Lua script as one atomic step, so two workers handling the same actor
-// at the same moment can't both claim the alert.
-//   KEYS[1] = cooldown key, ARGV[1] = this event's time (ms), ARGV[2] = cooldown (ms)
-//   Returns -1 if still cooling down; otherwise claims it and returns the previous
-//   alert's time (0 if there was none), so a failed save can restore it.
-const CLAIM_COOLDOWN_SCRIPT = `
-local last = redis.call('GET', KEYS[1])
-if last and math.abs(tonumber(ARGV[1]) - tonumber(last)) < tonumber(ARGV[2]) then
-  return -1
-end
-redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
-if last then return tonumber(last) end
-return 0
-`;
+// The rules to run for one workspace: a fixed list (tests) or looked up per workspace
+// (the live worker, which reads each workspace's own rules from the database).
+export type RulesProvider = (tenantId: string) => Promise<DetectionRule[]>;
 
 const defaultDeps: DetectionDeps = {
   saveDetection: data => detectionRepository.saveDetection(data),
   fireWebhook: (tenantId, detection) => webhookService.fire(tenantId, detection),
 };
 
+function isRuleStore(x: Redis | RuleStore): x is RuleStore {
+  return typeof (x as RuleStore).claimCooldown === 'function';
+}
+
+// The cooldown is measured in EVENT time rather than wall-clock time (see RuleStore.claimCooldown).
+//
+// Why event time: when history is imported, days of events arrive within minutes. A
+// wall-clock cooldown ("quiet for 15 real minutes") would then silence every later attack by
+// the same actor in the import. Instead the store remembers the event time of the last alert,
+// and a new alert is allowed once the events are far enough apart.
+
 export class DetectionEngine {
+  private store: RuleStore;
+
   constructor(
-    private redisClient: Redis,
-    private rules: DetectionRule[] = detectionRules,
+    // Redis for live work, or any RuleStore (a backtest passes an in-memory one).
+    redisOrStore: Redis | RuleStore,
+    private rules: DetectionRule[] | RulesProvider = detectionRules,
     private deps: DetectionDeps = defaultDeps,
-  ) {}
+    private lookup: RuleLookup = databaseLookup,
+  ) {
+    this.store = isRuleStore(redisOrStore) ? redisOrStore : new RedisRuleStore(redisOrStore);
+  }
 
   /**
    * Evaluates an incoming audit event against all active detection rules.
@@ -57,14 +58,16 @@ export class DetectionEngine {
     }
 
     const context: DetectionContext = {
-      redisClient: this.redisClient,
+      store: this.store,
+      lookup: this.lookup,
       tenantId: event.tenantId,
       actor: event.actor,
       eventId: event.id,
       occurredAt: event.occurredAt ?? new Date(),
     };
 
-    const activeRules = this.rules.filter(rule => rule.enabled);
+    const rules = typeof this.rules === 'function' ? await this.rules(event.tenantId) : this.rules;
+    const activeRules = rules.filter(rule => rule.enabled);
     let anyRuleFailed = false;
 
     for (const rule of activeRules) {
@@ -76,9 +79,7 @@ export class DetectionEngine {
         const eventTime = context.occurredAt.getTime();
         const cooldownMs = cooldownSeconds * 1000;
 
-        const previous = Number(await this.redisClient.eval(
-          CLAIM_COOLDOWN_SCRIPT, 1, cooldownKey, eventTime, cooldownMs,
-        ));
+        const previous = await this.store.claimCooldown(cooldownKey, eventTime, cooldownMs);
         if (previous === -1) continue; // an alert for this actor was raised recently
 
         let saved;
@@ -90,15 +91,17 @@ export class DetectionEngine {
           // Undo the claim, otherwise the rule would stay silent for the whole
           // cooldown even though no alert was ever stored. The next matching event
           // (or a retry of this job) can then raise it again.
-          if (previous === 0) await this.redisClient.del(cooldownKey);
-          else await this.redisClient.set(cooldownKey, String(previous), 'PX', cooldownMs);
+          await this.store.restoreCooldown(cooldownKey, previous, cooldownMs);
           throw saveError;
         }
 
         logger.info({ actor: detection.actor, tenantId: event.tenantId }, `🚨 Detection Triggered: ${rule.name}`);
 
-        // Fire webhook asynchronously — failures are logged but never block detection saving
-        this.deps.fireWebhook(event.tenantId, saved);
+        // Fire webhook asynchronously — failures are logged but never block detection saving.
+        // Not awaited, so the .catch is what stops a failure becoming an unhandled
+        // rejection (which would stop the worker process).
+        this.deps.fireWebhook(event.tenantId, saved).catch(err =>
+          logger.error({ err, tenantId: event.tenantId }, 'Webhook could not be sent'));
       } catch (error) {
         // Log the error but keep evaluating the other rules.
         // pino only serializes Error objects under the `err` key; `{ error }` logs as {}.

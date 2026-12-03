@@ -8,6 +8,9 @@ export interface ApiEvent {
   source_service: string;
   metadata?: Record<string, unknown>;
   occurred_at: string; // ISO 8601, UTC
+  // A unique string for this event. If a request is retried after its response was lost,
+  // TraceIQ maps the same key to the same event, so the retry can't store it twice.
+  idempotency_key?: string;
 }
 
 // Builds one event at a moment in time (milliseconds since 1970, UTC).

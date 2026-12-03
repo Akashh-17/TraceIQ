@@ -1,5 +1,5 @@
-import { DetectionSeverity } from '@prisma/client';
-import Redis from 'ioredis';
+import { DetectionSeverity, Role } from '@prisma/client';
+import type { RuleStore } from './rule.store';
 
 // Represents the incoming event data from the BullMQ queue
 export interface AuditEventJobData {
@@ -14,8 +14,18 @@ export interface AuditEventJobData {
   occurredAt?: Date;  // When TraceIQ received the event — rules judge time by this, not "now"
 }
 
+// Facts about a person or workspace that live in the database rather than in the event.
+// Rules ask for them through this interface so a backtest can answer from memory.
+export interface RuleLookup {
+  // The person's real role. Never taken from event metadata, because the caller controls that.
+  actorRole(tenantId: string, actor: string): Promise<Role | undefined>;
+  // The workspace's IANA time zone, used to judge "business hours".
+  timeZone(tenantId: string): Promise<string>;
+}
+
 export interface DetectionContext {
-  redisClient: Redis;
+  store: RuleStore;  // where rules remember earlier events (Redis live, memory in a backtest)
+  lookup: RuleLookup;
   tenantId: string;
   actor: string;
   eventId: string;   // The ID of the event currently being processed

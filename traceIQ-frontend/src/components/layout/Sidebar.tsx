@@ -4,20 +4,21 @@ import {
   LayoutDashboard, ScrollText, ShieldAlert, Sparkles, Plug, Users, Settings, LogOut, type LucideIcon,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
-import { detectionsApi } from '../../api/detections.api';
 import { workspaceApi } from '../../api/workspace.api';
 import { Logo } from '../shared/Logo';
 import { ThemeToggle } from '../shared/ThemeToggle';
 import { useSignOut } from './useSignOut';
-import { isAdmin, roleLabel } from '@/lib/permissions';
+import { canViewEvents, isAdmin, roleLabel } from '@/lib/permissions';
+import { useIncidentSummary } from '@/lib/incidents';
 import { cn } from '@/lib/utils';
 
 interface Item {
   to: string;
   label: string;
   icon: LucideIcon;
-  badge?: 'openAlerts';
+  badge?: 'openIncidents';
   adminOnly?: boolean;
+  needsEvents?: boolean; // pages that show people's activity (VIEW_EVENTS)
 }
 
 // Grouped by what you're doing: watching, digging in, or setting things up.
@@ -26,13 +27,13 @@ const GROUPS: { label: string; items: Item[] }[] = [
     label: 'Monitor',
     items: [
       { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-      { to: '/events', label: 'Audit log', icon: ScrollText },
-      { to: '/detections', label: 'Detections', icon: ShieldAlert, badge: 'openAlerts' },
+      { to: '/events', label: 'Audit log', icon: ScrollText, needsEvents: true },
+      { to: '/detections', label: 'Detections', icon: ShieldAlert, badge: 'openIncidents', needsEvents: true },
     ],
   },
   {
     label: 'Investigate',
-    items: [{ to: '/investigations', label: 'AI investigator', icon: Sparkles }],
+    items: [{ to: '/investigations', label: 'AI investigator', icon: Sparkles, needsEvents: true }],
   },
   {
     label: 'Set up',
@@ -48,13 +49,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const user = useAuthStore(state => state.user);
   const signOut = useSignOut();
 
-  // Open alerts for the badge — re-checked every 15 seconds, since the worker raises
-  // new alerts in the background.
-  const { data: summary } = useQuery({
-    queryKey: ['detections', 'summary'],
-    queryFn: detectionsApi.summary,
-    refetchInterval: 15_000,
-  });
+  // Incidents nobody has picked up yet, for the badge. Re-checked every 15 seconds, since the
+  // worker opens new ones in the background. Only roles that can read incidents ask for them.
+  const { data: summary } = useIncidentSummary(canViewEvents(user?.role));
   const { data: workspace } = useQuery({ queryKey: ['workspace'], queryFn: workspaceApi.get });
 
   return (
@@ -73,14 +70,15 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4" aria-label="App">
         {GROUPS.map(group => {
-          const items = group.items.filter(item => !item.adminOnly || isAdmin(user?.role));
+          const items = group.items.filter(item =>
+            (!item.adminOnly || isAdmin(user?.role)) && (!item.needsEvents || canViewEvents(user?.role)));
           if (items.length === 0) return null;
           return (
             <div key={group.label}>
               <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{group.label}</p>
               <ul className="flex flex-col gap-0.5">
                 {items.map(({ to, label, icon: Icon, badge }) => {
-                  const count = badge === 'openAlerts' ? summary?.open ?? 0 : 0;
+                  const count = badge === 'openIncidents' ? summary?.open ?? 0 : 0;
                   return (
                     <li key={to}>
                       <NavLink
@@ -101,7 +99,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                             {count > 0 && (
                               <span
                                 className="min-w-[20px] rounded-full bg-sev-high/15 px-1.5 py-0.5 text-center font-mono text-[11px] font-medium text-sev-high"
-                                aria-label={`${count} open alerts`}
+                                aria-label={`${count} open incidents`}
                               >
                                 {count > 99 ? '99+' : count}
                               </span>

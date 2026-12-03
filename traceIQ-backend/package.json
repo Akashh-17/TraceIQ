@@ -9,6 +9,8 @@
     "start": "node dist/app.js",
     "worker": "tsx src/workers/index.ts",
     "monitor": "tsx scripts/monitor-queue.ts",
+    "replay:failed": "tsx scripts/replay-failed.ts",
+    "backfill:incidents": "tsx scripts/backfill-incidents.ts",
     "benchmark:smoke": "k6 run -e SCENARIO=smoke benchmarks/loadtest.js",
     "benchmark:load": "k6 run -e SCENARIO=load benchmarks/loadtest.js",
     "benchmark:stress": "k6 run -e SCENARIO=stress benchmarks/loadtest.js",

@@ -8,7 +8,10 @@ import { canRunAi } from '@/lib/permissions';
 const PAGE_TITLES: { prefix: string; title: string; hint: string }[] = [
   { prefix: '/dashboard', title: 'Overview', hint: 'What happened across your company' },
   { prefix: '/events', title: 'Audit log', hint: 'Every action, searchable' },
-  { prefix: '/detections', title: 'Detections', hint: 'Suspicious activity that needs a look' },
+  { prefix: '/detections/rules', title: 'Detection rules', hint: 'What counts as suspicious, and how often it fires' },
+  { prefix: '/detections/alerts', title: 'Alerts', hint: 'Every alert the rules have raised' },
+  { prefix: '/detections/incidents', title: 'Incident', hint: 'One case, from the first alert to the resolution' },
+  { prefix: '/detections', title: 'Incidents', hint: 'Suspicious activity, grouped into cases that need a look' },
   { prefix: '/investigations', title: 'AI investigator', hint: 'Questions and the AI\'s reports' },
   { prefix: '/actors', title: 'Person', hint: 'Everything one person did' },
   { prefix: '/integration', title: 'Connect data', hint: 'Send events from your services' },

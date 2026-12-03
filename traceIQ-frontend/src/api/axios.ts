@@ -12,11 +12,19 @@ export const api = axios.create({
 // send the same token twice, and the second gets 401, so everyone shares one request.
 let refreshPromise: Promise<string> | null = null;
 
+// Gets a new access token from the refresh cookie and saves it — together with the user
+// as the server sees them NOW, so a role an admin changed shows up here too (otherwise
+// the screen would keep showing controls for the old role until the next sign-in).
 export function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
     refreshPromise = axios
       .post(`${API_URL}/api/v1/auth/refresh`, {}, { withCredentials: true })
-      .then(({ data }) => data.data.accessToken as string)
+      .then(({ data }) => {
+        const accessToken = data.data.accessToken as string;
+        const user = data.data.user ?? useAuthStore.getState().user;
+        if (user) useAuthStore.getState().setAuth(accessToken, user);
+        return accessToken;
+      })
       .finally(() => { refreshPromise = null; });
   }
   return refreshPromise;
@@ -41,12 +49,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
       try {
-        const accessToken = await refreshAccessToken();
-        // Keep the user info same, just update token
-        const state = useAuthStore.getState();
-        if (state.user) {
-          state.setAuth(accessToken, state.user);
-        }
+        const accessToken = await refreshAccessToken(); // also saves the token and fresh user
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         return api(originalRequest);
       } catch (refreshError) {

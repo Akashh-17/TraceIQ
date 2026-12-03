@@ -48,10 +48,14 @@ class FakeRedis {
         return chain;
       },
       expire: () => { steps.push(() => 1); return chain; },
-      zrangebyscore: (key: string, min: number, max: number) => {
-        steps.push(() => [...(this.sortedSets.get(key) ?? new Map<string, number>())]
-          .filter(([, score]) => score >= min && score <= max)
-          .map(([member]) => member));
+      zrangebyscore: (key: string, min: number, max: number, withScores?: 'WITHSCORES') => {
+        steps.push(() => {
+          const inRange = [...(this.sortedSets.get(key) ?? new Map<string, number>())]
+            .filter(([, score]) => score >= min && score <= max)
+            .sort((x, y) => x[1] - y[1]);
+          // WITHSCORES returns a flat list: [member1, score1, member2, score2, ...], like Redis
+          return withScores ? inRange.flatMap(([member, score]) => [member, String(score)]) : inRange.map(([member]) => member);
+        });
         return chain;
       },
       exec: async () => steps.map(step => [null, step()]),
@@ -100,6 +104,24 @@ test('5 failed logins in 10 minutes raise exactly one alert', async () => {
 
   await engine.runDetections(failedLogin(6));
   assert.equal(saved.length, 1, 'the cooldown stops a second alert for the same attack');
+});
+
+test('the alert fires even when the worker finishes the failures newest-first', async () => {
+  // The worker runs several jobs at once, so jobs can complete in any order.
+  const { deps, saved } = makeDeps();
+  const engine = new DetectionEngine(new FakeRedis() as any, rules, deps);
+
+  for (let n = 5; n >= 1; n--) await engine.runDetections(failedLogin(n));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].supportingEventIds.length, 5);
+});
+
+test('the alert fires for a shuffled processing order too', async () => {
+  const { deps, saved } = makeDeps();
+  const engine = new DetectionEngine(new FakeRedis() as any, rules, deps);
+
+  for (const n of [3, 1, 5, 2, 4]) await engine.runDetections(failedLogin(n));
+  assert.equal(saved.length, 1);
 });
 
 test('a retried job does not count the same failed login twice', async () => {

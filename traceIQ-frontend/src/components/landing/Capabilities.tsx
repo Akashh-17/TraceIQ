@@ -1,4 +1,4 @@
-import { Bell, Lock, ScrollText, ShieldAlert, Sparkles, UserSearch, type LucideIcon } from 'lucide-react';
+import { Gauge, Lock, ScrollText, ShieldAlert, Sparkles, UserSearch, type LucideIcon } from 'lucide-react';
 import { Eyebrow } from './Eyebrow';
 import { Reveal } from '../shared/Reveal';
 import { container, lead, sectionTitle } from './ui';
@@ -21,14 +21,14 @@ const CAPABILITIES: Capability[] = [
   {
     icon: ShieldAlert,
     title: 'Alerts the moment it happens',
-    text: 'Repeated failed logins, unusually large exports and admin activity at night are flagged as the event arrives, not in tomorrow\'s report.',
-    proof: 'Checked in milliseconds, one alert per incident',
+    text: 'Repeated failed logins, unusually large exports and admin activity at night are flagged as the event arrives, not in tomorrow\'s report. Edit the rules, test them on past data, and post alerts to Slack or PagerDuty.',
+    proof: 'Checked in milliseconds · backtest before you ship',
   },
   {
     icon: Sparkles,
     title: 'An AI that shows its work',
-    text: 'Ask why an alert fired. The investigator searches that person\'s real history and answers with evidence and next steps.',
-    proof: 'Reads only your company\'s data',
+    text: 'Ask why an alert fired. The investigator plans, searches that person\'s real history, and every finding cites the audit events behind it. A check removes anything the data doesn\'t support.',
+    proof: 'Watch it work live · reads only your company\'s data',
   },
   {
     icon: UserSearch,
@@ -37,10 +37,10 @@ const CAPABILITIES: Capability[] = [
     proof: 'First seen, last seen, every action',
   },
   {
-    icon: Bell,
-    title: 'Alerts where your team works',
-    text: 'Each alert is posted to a webhook, so it lands in Slack, PagerDuty or your own tools.',
-    proof: 'Test it from Settings with one click',
+    icon: Gauge,
+    title: 'Incidents and risk scores',
+    text: 'Related alerts for one person group into a single incident you can assign, investigate and resolve. Each person gets a risk score that explains itself.',
+    proof: 'INC-0042 · scores fade as alerts age',
   },
   {
     icon: Lock,

@@ -7,11 +7,17 @@ import { EventsPerHourChart } from '../../components/dashboard/EventsPerHourChar
 import { DetectionTrendChart } from '../../components/dashboard/DetectionTrendChart';
 import { ActionDistributionChart, TopActorsChart } from '../../components/dashboard/DashboardCharts';
 import { LiveFeed } from '../../components/dashboard/LiveFeed';
+import { TopRiskCard } from '../../components/dashboard/TopRiskCard';
 import { GettingStarted } from '../../components/onboarding/GettingStarted';
 import { WaitingForEvents } from '../../components/onboarding/WaitingForEvents';
+import { LoadError } from '../../components/shared/LoadError';
+import { useAuthStore } from '../../store/auth.store';
+import { canViewEvents } from '@/lib/permissions';
 
 export function DashboardPage() {
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const seesEvents = canViewEvents(useAuthStore(state => state.user?.role));
+
+  const { data: stats, isLoading: statsLoading, error: statsError, refetch: refetchStats } = useQuery({
     queryKey: ['dashboard', 'stats'],
     queryFn: dashboardApi.getStats,
     // A brand-new workspace checks every 5s, so the dashboard appears as soon as the first event
@@ -19,14 +25,17 @@ export function DashboardPage() {
     refetchInterval: query => ((query.state.data?.totalEvents ?? 0) === 0 ? 5000 : 30_000),
   });
 
+  // The charts refresh too (every 60s), so they keep up with the numbers above them.
   const { data: trends, isLoading: trendsLoading } = useQuery({
     queryKey: ['dashboard', 'trends'],
     queryFn: dashboardApi.getTrends,
+    refetchInterval: 60_000,
   });
 
   const { data: detectionTrend, isLoading: detectionTrendLoading } = useQuery({
     queryKey: ['dashboard', 'detectionTrend'],
     queryFn: dashboardApi.getDetectionTrend,
+    refetchInterval: 60_000,
   });
 
   // Same query (and cache) as the sidebar's alert badge.
@@ -51,6 +60,12 @@ export function DashboardPage() {
     );
   }
 
+  // Couldn't load (and nothing loaded earlier to fall back on): say so, rather than
+  // showing the "no events yet" screen, which would be untrue.
+  if (statsError && !stats) {
+    return <LoadError error={statsError} what="the overview" onRetry={() => refetchStats()} />;
+  }
+
   // No events yet: charts of zeros help nobody, so show what to do instead.
   if ((stats?.totalEvents ?? 0) === 0) {
     return (
@@ -63,6 +78,14 @@ export function DashboardPage() {
 
   const failedLogins: number = stats?.failedLoginsToday ?? 0;
   const openAlerts: number = alerts?.open ?? 0;
+  const openAlertsCard = (
+    <KpiCard
+      title="Open alerts"
+      value={openAlerts.toLocaleString()}
+      tone={openAlerts > 0 ? 'danger' : 'default'}
+      hint={openAlerts > 0 ? (seesEvents ? 'Need a look → Detections' : 'Need a look') : 'Nothing needs a look'}
+    />
+  );
 
   return (
     // Side by side on wide screens; on narrower ones the live feed moves below the
@@ -84,15 +107,16 @@ export function DashboardPage() {
             tone={failedLogins > 0 ? 'danger' : 'default'}
             hint={failedLogins > 0 ? 'Wrong passwords and blocked sign-ins' : 'None so far'}
           />
-          <Link to="/detections" className="rounded-2xl hover:no-underline focus-visible:outline-2 focus-visible:outline-accent">
-            <KpiCard
-              title="Open alerts"
-              value={openAlerts.toLocaleString()}
-              tone={openAlerts > 0 ? 'danger' : 'default'}
-              hint={openAlerts > 0 ? 'Need a look → Detections' : 'Nothing needs a look'}
-            />
-          </Link>
+          {/* Viewers see the count but not the alerts page */}
+          {seesEvents ? (
+            <Link to="/detections" className="rounded-2xl hover:no-underline focus-visible:outline-2 focus-visible:outline-accent">
+              {openAlertsCard}
+            </Link>
+          ) : openAlertsCard}
         </div>
+
+        {/* Who to look at first (names people, so only for roles that may read the audit log) */}
+        {seesEvents && <TopRiskCard />}
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <EventsPerHourChart data={trends ?? []} />
@@ -102,9 +126,12 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="flex h-[440px] w-full shrink-0 flex-col lg:h-auto lg:w-80">
-        <LiveFeed />
-      </div>
+      {/* The live feed lists people's individual actions: only for roles that may read the audit log */}
+      {seesEvents && (
+        <div className="flex h-[440px] w-full shrink-0 flex-col lg:h-auto lg:w-80">
+          <LiveFeed />
+        </div>
+      )}
     </div>
   );
 }

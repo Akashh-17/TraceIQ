@@ -128,11 +128,12 @@ class AuthController {
       // 3. Set the NEW refresh token in the cookie
       res.cookie(REFRESH_COOKIE_NAME, authData.refreshToken, REFRESH_COOKIE_OPTIONS);
 
-      // 4. Return the NEW access token
+      // 4. Return the NEW access token, plus the user as they are NOW (role may have changed)
       res.status(200).json({
         success: true,
         data: {
           accessToken: authData.accessToken,
+          user: authData.user,
         }
       });
     } catch (error) {

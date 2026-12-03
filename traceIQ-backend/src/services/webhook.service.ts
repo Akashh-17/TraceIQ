@@ -47,24 +47,29 @@ async function deliver(url: string, eventName: string, payload: object): Promise
 export class WebhookService {
   // Called automatically by the detection engine after every new detection.
   // Fire-and-forget: we log failures but never let them crash the detection flow.
+  // EVERYTHING is inside the try — including the database lookup — because nobody
+  // awaits this promise: an error escaping it would be an unhandled rejection, which
+  // stops a Node process.
   async fire(tenantId: string, detection: DetectionPayload): Promise<void> {
-    const config = await webhookRepository.findByTenantId(tenantId);
-    if (!config || !config.isActive) return;
-
-    const payload = {
-      event: 'detection.created',
-      detection: {
-        id:              detection.id,
-        ruleName:        detection.ruleName,
-        ruleDescription: detection.ruleDescription,
-        severity:        detection.severity,
-        actor:           detection.actor,
-        triggeredAt:     detection.triggeredAt,
-      },
-      timestamp: new Date().toISOString(),
-    };
-
+    let url: string | undefined;
     try {
+      const config = await webhookRepository.findByTenantId(tenantId);
+      if (!config || !config.isActive) return;
+      url = config.url;
+
+      const payload = {
+        event: 'detection.created',
+        detection: {
+          id:              detection.id,
+          ruleName:        detection.ruleName,
+          ruleDescription: detection.ruleDescription,
+          severity:        detection.severity,
+          actor:           detection.actor,
+          triggeredAt:     detection.triggeredAt,
+        },
+        timestamp: new Date().toISOString(),
+      };
+
       const response = await deliver(config.url, 'detection.created', payload);
 
       if (!response.ok) {
@@ -73,7 +78,7 @@ export class WebhookService {
         logger.info({ tenantId, ruleName: detection.ruleName }, 'Webhook delivered');
       }
     } catch (err) {
-      logger.error({ tenantId, url: config.url, err }, 'Webhook delivery failed');
+      logger.error({ tenantId, url, err }, 'Webhook delivery failed');
     }
   }
 

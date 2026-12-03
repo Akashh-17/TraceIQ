@@ -20,7 +20,8 @@
 // Retry Behaviour:
 // If this processor throws an error, BullMQ catches it and retries
 // the job based on the configuration set in queue.ts (3 attempts, exponential backoff).
-// The job is NEVER lost — it sits in Redis until it succeeds.
+// A job that fails all 3 attempts is not deleted: it stays in Redis's failed list, and
+// `npm run replay:failed` sends it back once the cause is fixed.
 
 import { Worker, Job } from 'bullmq';
 import { redisConnection } from '../config/queue';
@@ -31,11 +32,15 @@ import { Prisma } from '@prisma/client';
 import { workerLogger } from '../config/logger';
 import { embeddingService } from '../modules/ai/embedding.service';
 import { DetectionEngine } from '../modules/detection/detection.engine';
+import { RuleCatalog } from '../modules/detection/rule.catalog';
 import { env } from '../config/env';
 
 // The detection rules need a real ioredis client (multi, zadd, eval...).
 // redisConnection is only BullMQ's connection *options*, not a client.
-const detectionEngine = new DetectionEngine(redisClient);
+// Each workspace has its own rules (stored in the database, editable in the dashboard); the
+// catalog hands the engine the right ones and reloads them when an admin changes them.
+const ruleCatalog = new RuleCatalog(redisClient);
+const detectionEngine = new DetectionEngine(redisClient, tenantId => ruleCatalog.getRules(tenantId));
 
 // The shape of data we expect inside every job.
 // Must match exactly what EventsService pushes into the queue.
@@ -64,20 +69,12 @@ async function processAuditEvent(job: Job<AuditEventJobData>): Promise<void> {
 
   const eventTime = new Date(occurredAt);
 
-  // Operational RAG: Generate Natural Language and Embedding
+  // The plain-English sentence the AI reads (cheap, no network call).
   const nlRepresentation = embeddingService.generateNaturalLanguageRepresentation({
     actor, action, resourceType, resourceId, sourceService, metadata
   });
 
-  // Only live events are embedded (at most EMBED_MAX_AGE_MINUTES old). Semantic search
-  // looks at recent activity, and embedding a large historical import would use up
-  // Gemini's free quota and slow the import to a crawl. Older events are still saved
-  // and fully searchable by filters.
-  const embedCutoff = Date.now() - env.embedMaxAgeMinutes * 60 * 1000;
-  const embedding = eventTime.getTime() >= embedCutoff
-    ? await embeddingService.generateEmbedding(nlRepresentation)
-    : [];
-
+  // 1. Save the event FIRST, so it shows up in the audit log straight away.
   // Safe to retry: saving uses the ID fixed by the API, so a retried job finds the
   // row from its earlier attempt instead of inserting a duplicate.
   const savedEvent = await eventRepository.create({
@@ -91,10 +88,9 @@ async function processAuditEvent(job: Job<AuditEventJobData>): Promise<void> {
     sourceService,
     metadata: metadata as Prisma.InputJsonValue | undefined,
     nlRepresentation,
-    embedding
   });
 
-  // Run the Deterministic Detection Engine
+  // 2. Run the deterministic detection engine: alerts must never wait on anything slow.
   // On a retry this runs again for the same event. That is safe: every rule has a
   // cooldown, and the brute-force window stores each event ID only once.
   await detectionEngine.runDetections({
@@ -103,11 +99,24 @@ async function processAuditEvent(job: Job<AuditEventJobData>): Promise<void> {
     occurredAt: savedEvent.createdAt,
   });
 
-  // Cache Invalidation — critical step.
-  // Now that a new event is in PostgreSQL, the cached "recent events" and
-  // "stats" for this tenant are stale. Delete them so the next dashboard
-  // read triggers a cache miss and fetches fresh data from PostgreSQL.
+  // 3. Cache invalidation: this tenant's cached "recent events" and "stats" are now
+  // stale. Delete them so the next dashboard read fetches fresh data from PostgreSQL.
   await cacheService.invalidateTenant(tenantId);
+
+  // 4. Last and best-effort: the embedding for the AI's semantic search. It calls
+  // Gemini (with retries), which can take seconds or fail. By now the event and its
+  // alerts are already saved, so a failure here only leaves this one event out of
+  // semantic search. Only live events are embedded (at most EMBED_MAX_AGE_MINUTES old):
+  // embedding a large historical import would use up Gemini's free quota.
+  const embedCutoff = Date.now() - env.embedMaxAgeMinutes * 60 * 1000;
+  if (eventTime.getTime() >= embedCutoff) {
+    try {
+      const embedding = await embeddingService.generateEmbedding(nlRepresentation);
+      if (embedding.length > 0) await eventRepository.setEmbedding(eventId, tenantId, embedding);
+    } catch (err) {
+      workerLogger.warn({ jobId: job.id, err }, 'Embedding skipped; the event is saved without it');
+    }
+  }
 
   workerLogger.info(
     { jobId: job.id, action },

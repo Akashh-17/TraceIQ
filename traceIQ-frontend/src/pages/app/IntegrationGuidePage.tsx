@@ -73,13 +73,14 @@ print(r.json())  # {'data': {'queued': True, 'eventId': '…'}}`,
   };
 }
 
+// Only what the workspace API key can call. (Alerts, people and the AI are dashboard
+// features: they need a person's sign-in, so they aren't listed here.)
 const ENDPOINTS = [
-  { method: 'POST', path: '/api/v1/events',          desc: 'Ingest an audit event (async, returns 202)'           },
-  { method: 'POST', path: '/api/v1/events/batch',    desc: 'Ingest up to 500 events at once — { "events": [ … ] }' },
-  { method: 'GET',  path: '/api/v1/events',          desc: 'Query events — ?actor= &action= &from= &limit=&cursor=' },
-  { method: 'GET',  path: '/api/v1/events/export',   desc: 'Export filtered events as a CSV download'             },
-  { method: 'GET',  path: '/api/v1/detections',      desc: 'List security detections — ?severity= &status='       },
-  { method: 'GET',  path: '/api/v1/actors/:actor',   desc: 'Actor profile — stats, services, top actions'         },
+  { method: 'POST', path: '/api/v1/events',          desc: 'Send one audit event (stored in the background, returns 202)' },
+  { method: 'POST', path: '/api/v1/events/batch',    desc: 'Send up to 500 events at once — { "events": [ … ] }'       },
+  { method: 'GET',  path: '/api/v1/events',          desc: 'Read events — ?actor= &action= &from= &to= &limit= &cursor=' },
+  { method: 'GET',  path: '/api/v1/events/:id',      desc: 'Read one event'                                            },
+  { method: 'GET',  path: '/api/v1/events/export',   desc: 'Download filtered events as CSV'                           },
 ];
 
 const METHOD_COLOR: Record<string, string> = {
@@ -225,6 +226,12 @@ export function IntegrationGuidePage() {
             <span className="font-medium text-primary">Lots of events.</span> Send up to 500 at once to{' '}
             <code className="font-mono text-[12.5px] text-primary">/api/v1/events/batch</code> as{' '}
             <code className="font-mono text-[12.5px] text-primary">{'{ "events": [ … ] }'}</code>.
+          </li>
+          <li>
+            <span className="font-medium text-primary">Retrying safely.</span> Add{' '}
+            <code className="font-mono text-[12.5px] text-primary">"idempotency_key": "your-own-unique-id"</code> to each event
+            (for example the ID of the row in your own database). If a request times out and you send it again, events with
+            the same key are recognised and not stored twice.
           </li>
           <li>
             <span className="font-medium text-primary">If it says 503.</span> TraceIQ is busy and stored nothing. Wait the

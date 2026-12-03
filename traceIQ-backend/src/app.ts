@@ -9,7 +9,11 @@ import eventsRouter from "./routes/events.route";
 import dashboardRouter from "./routes/dashboard.route";
 import authRouter from "./routes/auth.routes";
 import investigationRoutes from './routes/investigation.routes';
+import { investigationRepository } from './models/investigation.repository';
 import detectionRoutes from './routes/detection.routes';
+import rulesRoutes from './routes/rules.routes';
+import incidentRoutes from './routes/incident.routes';
+import riskRoutes from './routes/risk.routes';
 import actorsRoutes from './routes/actors.routes';
 import usersRoutes from './routes/users.routes';
 import apiKeysRoutes from './routes/apikeys.routes';
@@ -51,6 +55,9 @@ app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/auth",      authRouter);
 app.use('/api/v1/ai/investigate', investigationRoutes);
 app.use('/api/v1/detections', detectionRoutes);
+app.use('/api/v1/rules', rulesRoutes);
+app.use('/api/v1/incidents', incidentRoutes);
+app.use('/api/v1/risk', riskRoutes);
 app.use('/api/v1/actors', actorsRoutes);
 app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/api-keys', apiKeysRoutes);
@@ -65,6 +72,8 @@ const server = app.listen(env.port, () => {
     { port: env.port, env: env.nodeEnv },
     'Server running successfully'
   );
+  // An investigation that was running when the server last stopped will never finish.
+  investigationRepository.failStale(10 * 60_000).catch(err => logger.warn({ err }, 'Could not clean up stale investigations'));
 });
 
 // Graceful shutdown — on SIGTERM (Docker/K8s stop) or SIGINT (Ctrl+C):

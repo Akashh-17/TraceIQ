@@ -21,6 +21,7 @@
 
 import crypto from 'crypto';
 import { CreateEventDto } from '../types/event.types';
+import { eventIdForKey } from '../utils/idempotency';
 import { auditEventsQueue } from '../config/queue';
 import { env } from '../config/env';
 
@@ -32,7 +33,7 @@ import { env } from '../config/env';
 //   one, otherwise the moment TraceIQ received it. Never the moment the worker gets
 //   round to it (the queue may be backed up).
 function toJob(dto: CreateEventDto, tenantId: string, receivedAt: Date) {
-  const eventId = crypto.randomUUID();
+  const eventId = dto.idempotency_key ? eventIdForKey(tenantId, dto.idempotency_key) : crypto.randomUUID();
   return {
     name: 'ingest-event',
     data: {

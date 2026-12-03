@@ -12,6 +12,12 @@ export enum Permission {
   // Dashboard Permissions
   VIEW_DASHBOARD = 'VIEW_DASHBOARD',
 
+  // Alerts: acknowledge, resolve or re-open a detection
+  MANAGE_DETECTIONS = 'MANAGE_DETECTIONS',
+
+  // Detection rules: create, edit, switch off, delete and backtest the rules that raise alerts
+  MANAGE_RULES = 'MANAGE_RULES',
+
   // Tenant Admin Permissions
   MANAGE_USERS = 'MANAGE_USERS',
   MANAGE_API_KEYS = 'MANAGE_API_KEYS',
@@ -40,6 +46,8 @@ export const rolePermissionsMap: Record<Role, Permission[]> = {
     Permission.VIEW_EVENTS,
     Permission.EXPORT_EVENTS,
     Permission.VIEW_DASHBOARD,
+    Permission.MANAGE_DETECTIONS,
+    Permission.MANAGE_RULES,
     Permission.MANAGE_USERS,
     Permission.MANAGE_API_KEYS,
     Permission.VIEW_AI_ASSISTANT,
@@ -57,11 +65,12 @@ export const rolePermissionsMap: Record<Role, Permission[]> = {
     Permission.VIEW_ARCHIVES,
   ],
 
-  // ANALYST: Standard data analyst. Can view dashboards and basic events,
+  // ANALYST: Standard data analyst. Can view dashboards and events and triage alerts,
   // but cannot run expensive AI investigations or export raw data.
   [Role.ANALYST]: [
     Permission.VIEW_EVENTS,
     Permission.VIEW_DASHBOARD,
+    Permission.MANAGE_DETECTIONS,
   ],
 
   // VIEWER: Least privilege. Can only look at high-level dashboard stats.

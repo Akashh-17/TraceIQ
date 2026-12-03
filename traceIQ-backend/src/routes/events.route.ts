@@ -27,33 +27,42 @@
 import { Router } from 'express';
 import { eventsController } from '../controllers/events.controller';
 import { authMiddleware } from '../middlewares/auth.middleware';
+import { requireApiKey, requirePermissionForPeople } from '../middlewares/rbac.middleware';
+import { Permission } from '../types/rbac.types';
+
+// Who may do what here:
+//   - Sending events: the workspace's API key only (requireApiKey).
+//   - Reading: a person needs the permission; the API key may read its own log.
+const canView   = requirePermissionForPeople(Permission.VIEW_EVENTS);
+const canExport = requirePermissionForPeople(Permission.EXPORT_EVENTS);
+const canSeeDashboard = requirePermissionForPeople(Permission.VIEW_DASHBOARD);
 
 const router = Router();
 
 // ── Write ──────────────────────────────────────────────────────────────────────
-router.post('/', authMiddleware, eventsController.ingestEvent);
-router.post('/batch', authMiddleware, eventsController.ingestBatch); // up to 500 events per request
+router.post('/', authMiddleware, requireApiKey, eventsController.ingestEvent);
+router.post('/batch', authMiddleware, requireApiKey, eventsController.ingestBatch); // up to 500 events per request
 
 // ── Read: specific fixed paths FIRST ──────────────────────────────────────────
 // Phase 6: Cache-Aside — Controller checks Redis first, falls back to PostgreSQL.
-router.get('/recent', authMiddleware, eventsController.getRecentEvents);
-router.get('/stats',  authMiddleware, eventsController.getStats);
+router.get('/recent', authMiddleware, canView, eventsController.getRecentEvents);
+router.get('/stats',  authMiddleware, canSeeDashboard, eventsController.getStats);
 
 // ── Read: Phase 7 Query Engine ─────────────────────────────────────────────────
 // GET / with optional query params: ?actor=&action=&cursor=&limit=&sort=
 // This MUST come AFTER /recent and /stats (which are also GET routes)
 // so those fixed-path routes are matched first.
-router.get('/',   authMiddleware, eventsController.queryEvents);
+router.get('/',   authMiddleware, canView, eventsController.queryEvents);
 
 // GET /:id/related — Must come before or alongside /:id
-router.get('/:id/related', authMiddleware, eventsController.getRelatedEvents);
+router.get('/:id/related', authMiddleware, canView, eventsController.getRelatedEvents);
 
 // GET /export — CSV download (must be before /:id)
-router.get('/export', authMiddleware, eventsController.exportCsv);
+router.get('/export', authMiddleware, canExport, eventsController.exportCsv);
 
 // GET /:id — MUST be LAST among GET routes.
 // Any value (UUID, 'test', 'abc') will match /:id.
 // Placing it last ensures '/recent', '/stats', '/' all match before this.
-router.get('/:id', authMiddleware, eventsController.getEventById);
+router.get('/:id', authMiddleware, canView, eventsController.getEventById);
 
 export default router;
