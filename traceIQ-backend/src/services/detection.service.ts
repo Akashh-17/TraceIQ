@@ -1,5 +1,6 @@
 import { detectionRepository } from '../models/detection.repository';
 import { DetectionQueryDto } from '../types/query.types';
+import { riskService } from './risk.service';
 import { DetectionStatus } from '@prisma/client';
 
 export class DetectionService {
@@ -32,7 +33,11 @@ export class DetectionService {
     // IS a next page; otherwise the UI would offer "Next" and show an empty page.
     const nextCursor = hasMore ? results[results.length - 1].id : null;
 
-    return { detections: results, nextCursor, hasMore };
+    // Each alert carries its person's current risk score, so the list can show who matters most.
+    const risks = await riskService.forActors(tenantId, results.map(d => d.actor));
+    const withRisk = results.map(d => ({ ...d, actorRisk: risks.get(d.actor) ?? { score: 0, band: 'LOW' } }));
+
+    return { detections: withRisk, nextCursor, hasMore };
   }
 
   /**

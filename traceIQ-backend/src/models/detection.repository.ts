@@ -1,5 +1,6 @@
 import { DetectionSeverity, DetectionStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { incidentRepository } from './incident.repository';
 
 export type SaveDetectionInput = {
   ruleName: string;
@@ -28,19 +29,9 @@ export class DetectionRepository {
    * Saves a triggered detection to the database.
    */
   async saveDetection(data: SaveDetectionInput) {
-    return prisma.detection.create({
-      data: {
-        ruleName: data.ruleName,
-        ruleDescription: data.ruleDescription,
-        severity: data.severity,
-        actor: data.actor,
-        tenantId: data.tenantId,
-        supportingEventIds: data.supportingEventIds,
-        metadata: data.metadata || {},
-        status: 'OPEN',
-        ...(data.triggeredAt && { triggeredAt: data.triggeredAt }),
-      }
-    });
+    // The alert is saved together with its incident: it joins the person's open case or
+    // starts a new one (see IncidentRepository.saveAlert).
+    return incidentRepository.saveAlert(data);
   }
 
   /**
@@ -62,7 +53,10 @@ export class DetectionRepository {
           },
         } : {}),
       },
-      orderBy: { triggeredAt: 'desc' },
+      // Each alert says which case it belongs to, so the list can link to it.
+      include: { incident: { select: { id: true, number: true } } },
+      // id breaks ties between alerts raised at the same moment, so cursor pages are stable.
+      orderBy: [{ triggeredAt: 'desc' }, { id: 'desc' }],
       take: limit,
       ...(input.cursor && {
         skip:   1,
