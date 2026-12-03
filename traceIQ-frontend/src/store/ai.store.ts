@@ -5,17 +5,27 @@ import { create } from 'zustand';
 
 interface AiPanelState {
   open: boolean;
-  actor: string | null; // who the investigation is about (null = choose a person first)
-  openAi: (actor?: string | null) => void;
+  actor: string | null;    // who the investigation is about (null = choose a person first)
+  threadId: string | null; // a past conversation to continue (null = start a new one)
+  session: number;         // bumped to start a fresh conversation about the same person
+  openAi: (actor?: string | null, threadId?: string | null) => void;
   setActor: (actor: string | null) => void;
+  newConversation: () => void;
   closeAi: () => void;
 }
 
 export const useAiPanel = create<AiPanelState>(set => ({
   open: false,
   actor: null,
+  threadId: null,
+  session: 0,
   // Opening without a person keeps the last one chosen, so reopening continues where you were.
-  openAi: actor => set(state => ({ open: true, actor: actor === undefined ? state.actor : actor })),
-  setActor: actor => set({ actor }),
+  openAi: (actor, threadId) => set(state => ({
+    open: true,
+    actor: actor === undefined ? state.actor : actor,
+    threadId: threadId !== undefined ? threadId : actor === undefined ? state.threadId : null,
+  })),
+  setActor: actor => set({ actor, threadId: null }),
+  newConversation: () => set(state => ({ threadId: null, session: state.session + 1 })),
   closeAi: () => set({ open: false }),
 }));

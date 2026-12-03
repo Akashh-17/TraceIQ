@@ -23,17 +23,3 @@ export const detectionsApi = {
     return data.data;
   },
 };
-
-export const investigationApi = {
-  investigate: async (actor: string | null, query: string) => {
-    const { data } = await api.post('/api/v1/ai/investigate', {
-      query,
-      ...(actor && { actor }),
-    });
-    return data.data;
-  },
-  listHistory: async (params?: { cursor?: string; limit?: number }) => {
-    const { data } = await api.get('/api/v1/ai/investigate/history', { params });
-    return data;
-  },
-};
