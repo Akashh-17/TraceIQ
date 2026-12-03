@@ -1,16 +1,19 @@
 import { StateGraph, END } from '@langchain/langgraph';
-import { InvestigationStateAnnotation, InvestigationState } from './investigation.state';
-import { createInvestigatorNode } from '../nodes/investigator.node';
-import { reporterNode } from '../nodes/reporter.node';
-import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { createTools } from '../tools/ai.tools';
 import { AIMessage } from '@langchain/core/messages';
+import { InvestigationStateAnnotation, InvestigationState } from './investigation.state';
+import { plannerNode } from '../nodes/planner.node';
+import { createInvestigatorNode } from '../nodes/investigator.node';
+import { createToolsNode } from '../nodes/tools.node';
+import { reporterNode } from '../nodes/reporter.node';
+import { verifierNode } from '../nodes/verifier.node';
+import { createTools } from '../tools/ai.tools';
+import type { StructuredToolInterface } from '@langchain/core/tools';
 
 // Each investigator turn is one LLM request. Capping turns keeps a whole investigation
-// (turns + 1 reporter call) inside free-tier per-minute request limits.
-const MAX_INVESTIGATOR_TURNS = 3;
+// (planner + turns + reporter) inside free-tier per-minute request limits.
+export const MAX_INVESTIGATOR_TURNS = 3;
 
-function shouldContinue(state: InvestigationState) {
+export function shouldContinue(state: InvestigationState) {
   const { messages } = state;
   const lastMessage = messages[messages.length - 1];
   const investigatorTurns = messages.filter(m => m instanceof AIMessage).length;
@@ -26,20 +29,24 @@ function shouldContinue(state: InvestigationState) {
 }
 
 /**
- * Builds a compiled investigation graph scoped to a single tenant.
+ * Builds the compiled investigation graph scoped to a single tenant:
+ *
+ *   planner → investigator ⇄ tools → reporter → verifier
+ *
  * Tools are created fresh per investigation so the LLM can never cross tenant boundaries.
+ * The model and the progress callback come in through the run's `configurable.runtime`.
  */
-export function createInvestigationGraph(tenantId: string) {
-  const tools = createTools(tenantId);
-  const toolNode = new ToolNode(tools);
-  const investigatorNode = createInvestigatorNode(tools);
+export function createInvestigationGraph(tenantId: string, tools: StructuredToolInterface[] = createTools(tenantId)) {
 
   return new StateGraph(InvestigationStateAnnotation)
-    .addNode('investigator', investigatorNode)
-    .addNode('tools', toolNode)
+    .addNode('planner', plannerNode)
+    .addNode('investigator', createInvestigatorNode(tools))
+    .addNode('tools', createToolsNode(tools))
     .addNode('reporter', reporterNode)
+    .addNode('verifier', verifierNode)
 
-    .addEdge('__start__', 'investigator')
+    .addEdge('__start__', 'planner')
+    .addEdge('planner', 'investigator')
 
     .addConditionalEdges('investigator', shouldContinue, {
       tools: 'tools',
@@ -47,7 +54,8 @@ export function createInvestigationGraph(tenantId: string) {
     })
 
     .addEdge('tools', 'investigator')
-    .addEdge('reporter', END)
+    .addEdge('reporter', 'verifier')
+    .addEdge('verifier', END)
 
     .compile();
 }
