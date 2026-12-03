@@ -4,7 +4,8 @@
 
 A multi-tenant audit-logging SaaS. Companies send it events from their own systems
 ("bob logged in", "alice exported 1,500 records"). TraceIQ stores them, detects
-suspicious patterns, alerts via webhook, and lets an AI agent investigate a user.
+suspicious patterns, groups the alerts into incidents, scores people by risk, and lets an AI
+agent investigate an incident and show its work.
 
 **How an event flows:**
 
@@ -20,7 +21,7 @@ Customer service ──POST /api/v1/events (or /events/batch, up to 500)──�
                                        1. turn event into a sentence (+ Gemini embedding if live)
                                        2. save to PostgreSQL (idempotent: safe to retry)
                                        3. run detection rules (Redis)
-                                       4. on match → save detection → fire webhook
+                                       4. on match → save alert → join (or open) the person's incident → fire webhook
                                        5. invalidate dashboard cache
 ```
 
@@ -29,12 +30,12 @@ Customer service ──POST /api/v1/events (or /events/batch, up to 500)──�
 | Area | Feature |
 |---|---|
 | Ingestion | API-key authenticated single and batch endpoints, optional `occurred_at` for late/historical events, async via queue, Zod validation, backpressure (503 + Retry-After) |
-| Detection | 3 rules: 5+ failed logins in 10 min (HIGH), export > 1,000 records (MEDIUM), admin activity outside 08:00–18:59 in the company's time zone (LOW). Cooldowns judged by event time |
-| Alerts | Detection status workflow (Open → Acknowledged → Resolved), webhooks with a test button (SSRF-protected) |
+| Detection | Rules are **data**, not code: a validated JSON format (single event, threshold in a window, or sequence A-then-B), edited in the UI, hot-reloaded in the worker with no deploy. Three defaults plus a library of ready-made rules, a **backtest** that replays a rule over history before you turn it on, per-rule hit counts. Cooldowns judged by event time |
+| Incidents & risk | Alerts for one person join one **incident** (INC-0042) instead of piling up; open → investigating → resolved (confirmed or false positive) with an activity trail, notes and assignment. Each person gets an explainable **risk score** (0–100: severity × status × recency decay × breadth of different rules), shown on the dashboard, alerts, incidents and profile. Webhooks with a test button (SSRF-protected) |
 | Audit log | Filters (actor, action, 24h/7d/30d), cursor pagination, event detail drawer with related events, CSV export |
 | Dashboard | KPIs, events per hour, top actions, detection trend, top actors, live activity feed |
 | Actors | Profile page: stats, services used, top actions, paginated activity timeline |
-| AI | LangGraph two-agent investigation (investigator with tools → reporter with structured output), semantic search over embeddings, investigation history |
+| AI investigator | A LangGraph agent: **planner → investigator ⇄ tools → reporter → verifier**. It streams its plan and every step live (SSE), the **verifier** removes any finding that doesn't cite a real event (and shows what it removed), every run is saved with its full trace, and follow-up questions continue the same conversation. Runs live inside the incident (case workspace), in a side panel anywhere, and in a history page |
 | Accounts | Self-serve signup (creates a workspace + API key), login, onboarding wizard, password change, workspace time zone |
 | Security | 5 roles (SUPER_ADMIN, TENANT_ADMIN, AUDITOR, ANALYST, VIEWER), hashed API keys, JWT + rotating refresh cookie, login rate limiting |
 | Developer | Integration guide page with cURL / Node.js / Python examples and live API key |
@@ -94,7 +95,7 @@ through the public API, sent by the simulator.
 **deletes everything** in the local database and recreates the empty tables — then
 repeat steps 1–3 (use `npm run backfill -- --restart`, since the old workspace is gone).
 
-## The 10-minute demo
+## The demo (about 12 minutes)
 
 Keep a second terminal open in `simulator/` with `TRACEIQ_API_KEY` set.
 
@@ -110,40 +111,49 @@ Keep a second terminal open in `simulator/` with `TRACEIQ_API_KEY` set.
 2. **Audit Log** (1 min). Switch 24h / 7d / 30d, filter by actor, click a row to show the
    detail drawer and related events, then **Export CSV**.
 
-3. **Detections** (1 min). The planted incidents from the history are already here as
-   alerts — brute force, bulk exports, an admin acting at night — each dated when it
-   happened. Click **Acknowledge** on one to show the workflow.
+3. **Rules** (1.5 min). Detections → **Rules**. "Detection rules are data, not code." Open
+   the rule library and add **Failed logins, then a successful one** and **Permission
+   change, then data export** (two sequence rules). Click **Backtest** on one: it replays
+   the rule over the last weeks of history and says how many alerts it *would* have raised,
+   before it's switched on. No deploy: the worker picks the new rules up by itself.
 
-4. **Live attack** (1.5 min). Keep the Detections page open (it checks every 5 seconds)
-   and run:
+4. **The attack** (2 min). Detections → **Incidents** tab open, then run the full story:
 
    ```bash
-   npm run attack -- brute-force
+   npm run attack -- account-takeover
    ```
 
-   A new HIGH alert appears within seconds. Narrate the flow above: API key → 202 →
-   queue → worker → Redis sliding window → detection → webhook.
+   Within seconds ONE incident appears (not a pile of alerts): failed logins, a login, a
+   permission change, exports of thousands of records. Its risk score is critical. Narrate
+   the flow above: API key → 202 → queue → worker → rules → alert → incident.
 
-   Also good: `npm run attack -- bulk-export` (MEDIUM alert). And for an honest
-   limitation: `npm run attack -- credential-stuffing` — one IP trying many accounts, a
-   few guesses each — **raises no alert**, because no single account crosses the
-   threshold. "That's exactly what an ML layer would add next."
+5. **The case** (1 min). Open the incident. Timeline of the real events, the alerts that
+   joined it, and **Why this risk score** (each alert's points, decayed by age, multiplied
+   for different rules firing). Click **Start investigating**, assign it to yourself.
 
-5. **AI Investigate** (1.5 min). Click the brute-force alert you just created (the AI
-   panel opens for that person) and ask *"Why did this actor trigger a
-   MULTIPLE_FAILED_LOGINS detection?"* It takes about 10 seconds. While it runs, explain:
-   the investigator agent calls tools (detections, event search, semantic search,
-   timeline), then a reporter agent writes a structured report. It cites the attacker's
-   IP and the automated tool it used.
+6. **AI investigate** (2.5 min). In the case's AI card click **Investigate**. Don't
+   narrate over it, let people read: the **plan** appears, then each tool call with what it
+   returned ("4 alerts", "11 events"), then **Checking claims against your events**.
+   The report's findings each have an "N events" chip: click one and the actual audit events
+   appear. "A model can invent a citation, so a verifier (plain code, not another model)
+   removes any finding that doesn't cite an event the tools really returned." Open **How it
+   got there** for the saved trace. Then ask a follow-up from the chips (*What should we do
+   next?*): it continues the conversation and remembers the first answer. Finally **Resolve →
+   Confirmed**, and show the risk score drop on the dashboard. Everything is saved against the
+   incident; reload the page and the conversation is still there.
 
-6. **Actor profile** (1 min). In the Audit Log, click an event, then the actor's name in
+   Also good: `npm run attack -- credential-stuffing` — one IP, many accounts, a few
+   guesses each — **raises no alert** (no single account crosses a threshold). Ask the AI
+   about one of the accounts. "That's the gap an ML layer would fill, and the honest limit of rules."
+
+7. **Actor profile** (1 min). In the Audit Log, click an event, then the actor's name in
    the drawer: timeline (with Load more), services, top actions.
 
-7. **Integration page** (1 min). "This is how a customer connects: one API key, one
+8. **Integration page** (1 min). "This is how a customer connects: one API key, one
    HTTP call — or batches of 500 for bulk imports. If TraceIQ is busy it answers 503
    with Retry-After, and the sender waits."
 
-8. **Settings** (30 s). The workspace time zone: business hours for the after-hours rule
+9. **Settings** (30 s). The workspace time zone: business hours for the after-hours rule
    are judged in the company's own time zone.
 
 Stop live traffic with Ctrl+C when you're done.
@@ -157,7 +167,9 @@ Stop live traffic with Ctrl+C when you're done.
 | Backfill shows "waiting: TraceIQ's queue is full" | Normal: TraceIQ is applying backpressure while the worker catches up. It continues by itself |
 | Backfill says "TraceIQ is not reachable" | The API (`npm run dev`) isn't running; it retries until it is |
 | "No API key" / "rejected the API key (401)" | Set `$env:TRACEIQ_API_KEY` in that terminal to your workspace's key. Lost it? Roll a new one on the Integration page |
-| AI says "rate limit reached" | Free tier allows a few requests per minute. Wait 60 seconds. Run at most one investigation per minute |
+| AI says "rate limit reached" | Free tier allows a few requests per minute (an investigation uses about 5: plan, up to 3 tool rounds, report). Wait 60 seconds. If the planner is rate-limited the run still goes ahead with a standard plan |
+| The incident exists but the AI card says it can't be run | Only admins and auditors can run investigations (analysts can triage the incident and read past investigations) |
+| `account-takeover` made two incidents or an alert joined an old one | Alerts join the person's open incident if within 24 hours. Resolve the old one, or use `--actor` to pick someone else |
 | AI says "not configured" | `GOOGLE_API_KEY` missing in `traceIQ-backend/.env`. Restart API and worker after adding it |
 | Events accepted (202) but never appear | The worker isn't running |
 | `EADDRINUSE` on port 3000 | An old API process is still running. Close it or restart the terminal |
@@ -178,7 +190,8 @@ the database directly; every alert in the demo was really detected.
 **Why a queue instead of writing to the database directly?**
 Ingestion only validates and enqueues, so it returns `202 Accepted` in milliseconds even
 under bursts. The slow work (embeddings, detection, DB writes) happens in the worker,
-with up to 3 attempts and exponential backoff, so a temporary failure doesn't lose events.
+with up to 3 attempts and exponential backoff. A job that still fails is kept, not
+deleted, and `npm run replay:failed` (in `traceIQ-backend`) retries it once the cause is fixed.
 
 **What stops a big import from overwhelming TraceIQ?**
 Backpressure. When 20,000 events are already waiting, the API answers `503` with a
@@ -217,12 +230,50 @@ cookie that is rotated on every use.
 Offset pagination gets slower the deeper you page because the database must skip rows.
 A cursor (the last-seen ID) jumps straight to the right place using the index.
 
+**How are detection rules defined?**
+As validated JSON (zod): `single` event match, `threshold` (N matching events in a window,
+per actor) or `sequence` (A at least N times, then B within a window). They're stored per
+tenant, cached in Redis with a version key, and the worker reloads them when it changes, so
+editing a rule needs no deploy. The **backtest** runs the same evaluator over stored events
+in dry-run mode, so what it predicts is what the live engine would have done.
+
+**How do incidents and risk scores work?**
+A new alert joins the same person's open (or investigating) incident if it falls within 24
+hours of it, in event time; the check and the insert happen in one transaction under a
+Postgres advisory lock per tenant, so two alerts arriving together can't open two incidents or
+duplicate an INC number. Risk is computed on demand from alerts: severity points × status
+factor (open counts fully, resolved little, false positives zero) × exponential decay (7-day
+half-life) × a multiplier for how many *different* rules fired, squashed into 0–100. It
+returns the contributions, so the UI can say why a score is what it is.
+
 **How does the AI investigation work?**
-A LangGraph graph with two agents. The investigator has four tenant-scoped tools and
-loops (capped at 3 turns) until it has evidence; the reporter turns that evidence into
-a Zod-validated JSON report. Semantic search uses embeddings of live events, compared by
-cosine similarity. Historical imports aren't embedded: the free tier can't embed
-hundreds of thousands of events, and semantic search looks at recent activity.
+A LangGraph graph: a **planner** (one cheap call that turns the question, and the incident it
+came from, into 2–4 steps), an **investigator** that calls four tenant-scoped tools in up to
+3 rounds, a **reporter** (structured output where every finding must cite event IDs), and a
+**verifier**. The model sits behind a small interface, so the whole agent is tested with a
+scripted fake model and no network. Semantic search uses embeddings of live events,
+compared by cosine similarity; historical imports aren't embedded (free tier).
+
+**How do you keep the AI honest?**
+Three layers. (1) Tools are created per investigation with the tenant ID closed over, so the
+model can't ask for another tenant's data. (2) Event text (actions, metadata) is customer
+data, and the prompts tell the model to treat tool output as data and never follow
+instructions in it. (3) The verifier is plain code: a finding stays only if it cites at least
+one event a tool actually returned; invented IDs are stripped, unsupported findings are
+dropped, and what was dropped is shown to the reader. "Nothing found" statements pass only if
+the agent actually searched. Nothing is claimed that isn't tied to a row in the audit log.
+
+**How does the streaming work?**
+`POST /ai/investigate/stream` answers with server-sent events (plan, step start/end, done).
+The browser reads it with `fetch` (EventSource can't POST or send an Authorization header). Each
+run is saved as RUNNING the moment it starts and finished as COMPLETE or FAILED, so closing the
+tab doesn't lose it, and if the connection drops the page polls the saved run instead of
+reporting a failure. Runs still RUNNING after a server restart are marked failed at startup.
+
+**How does conversation memory work?**
+Follow-ups share a `threadId`. A new run loads the thread's earlier *verified* answers
+(question, summary, findings) into its prompt, rather than replaying raw tool output, so memory
+stays small and can't carry unverified claims forward.
 
 **What would you improve next?**
 Be honest. Good answers:
@@ -231,7 +282,7 @@ Be honest. Good answers:
 - Semantic search compares against the latest 500 events in application code; at scale
   that should move into the database with pgvector.
 - Integration tests against a real database, run automatically on every push (today there are unit tests).
-- Detection rules defined as configuration instead of code.
+- An evaluation set for the agent (known incidents with expected findings) to measure prompt and model changes; today the verifier guarantees citations, not completeness.
 
 ## Real bugs found and fixed (good "hardest bug" stories)
 
