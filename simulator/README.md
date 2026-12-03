@@ -44,7 +44,7 @@ export TRACEIQ_API_KEY=tk_live_...       # bash
 |---|---|
 | `npm run backfill` | Sends the dataset's history in batches of 500. Dates are moved forward by whole days so the history ends just before now; the last hour is left for live mode. If TraceIQ's queue is full it waits (HTTP 503 + Retry-After). Progress is saved after every batch: Ctrl+C, then run it again to continue — nothing is sent twice. |
 | `npm run live` | Employees on shift keep working in real time (`--rate` events/second, default 1; `--minutes` to stop automatically). These recent events get Gemini embeddings for the AI's semantic search. |
-| `npm run attack -- <type>` | Sends one incident right now: `brute-force`, `bulk-export`, `after-hours`, `credential-stuffing` or `slow-exfiltration`. `--actor <email>` picks who. |
+| `npm run attack -- <type>` | Sends one incident right now: `account-takeover` (the full story, best for a demo: failed logins, a login, a permission change, then big exports, from one attacker IP), `brute-force`, `bulk-export`, `after-hours`, `credential-stuffing` or `slow-exfiltration`. `--actor <email>` picks who. |
 
 `--api` (or `TRACEIQ_API_URL`) points at another TraceIQ address; the default is
 `http://localhost:3000`. `--key` passes the key directly instead of the environment variable.

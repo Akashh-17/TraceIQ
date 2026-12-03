@@ -30,7 +30,12 @@ test('sends the batch with the API key and returns what TraceIQ accepted', async
   const result = await sendBatch(api.conn, events);
   api.close();
   assert.equal(result.accepted, 1);
-  assert.deepEqual(api.received, [{ auth: 'Bearer tk_live_test', body: { events } }]);
+  assert.equal(api.received.length, 1);
+  assert.equal(api.received[0].auth, 'Bearer tk_live_test');
+  // The events are sent as given, each with an idempotency key added.
+  const sent = (api.received[0].body as { events: Record<string, unknown>[] }).events;
+  assert.deepEqual(sent.map(({ idempotency_key, ...rest }) => rest), events);
+  assert.ok(sent.every(e => typeof e['idempotency_key'] === 'string'), 'every event has a key');
 });
 
 test('when the queue is full (503), waits Retry-After and sends the same batch again', async () => {
@@ -46,6 +51,8 @@ test('when the queue is full (503), waits Retry-After and sends the same batch a
   assert.deepEqual(waits, [1]);
   assert.ok(Date.now() - started >= 1000, 'really waited');
   assert.equal(api.received.length, 2, 'the same batch was sent twice: once refused, once accepted');
+  const keys = (n: number) => (api.received[n].body as { events: { idempotency_key: string }[] }).events.map(e => e.idempotency_key);
+  assert.deepEqual(keys(1), keys(0), 'the retry reuses the same keys, so it cannot create duplicates');
 });
 
 test('a rejected API key (401) stops with a clear error instead of retrying', async () => {

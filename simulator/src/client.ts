@@ -1,6 +1,7 @@
 // Talks to TraceIQ's public API, the same way any customer's backend would:
 // POST /api/v1/events/batch with the company's API key.
 
+import { randomUUID } from 'node:crypto';
 import type { ApiEvent } from './event.ts';
 
 export interface Connection {
@@ -39,6 +40,11 @@ export async function sendBatch(
   conn: Connection, events: ApiEvent[], onWait: (reason: string, seconds: number) => void = () => {},
 ): Promise<BatchResult> {
   let unreachablePause = 2;
+
+  // Give every event a key BEFORE the first attempt, so every retry below sends the same
+  // keys. If TraceIQ accepted a batch but the reply was lost (timeout, dropped
+  // connection), the retry then lands on the same events instead of duplicating them.
+  events = events.map(e => (e.idempotency_key ? e : { ...e, idempotency_key: randomUUID() }));
 
   for (;;) {
     let response: Response;

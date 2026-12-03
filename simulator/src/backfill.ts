@@ -12,6 +12,7 @@
 //   and it continues exactly where it stopped, without sending anything twice.
 
 import './cli.ts';
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
@@ -33,6 +34,7 @@ const { values: args } = parseArgs({
 
 interface Progress {
   datasetEnd: string;   // identifies the dataset this progress belongs to
+  destination?: string; // fingerprint of the TraceIQ address + API key it was sent to
   totalEvents: number;
   shiftDays: number;
   cutoff: string;       // events after this (shifted) time are left out
@@ -51,14 +53,21 @@ if (!existsSync(args.file)) throw new Error(`Dataset ${args.file} not found. Gen
 const summary = JSON.parse(readFileSync(`${args.file}.summary.json`, 'utf8')) as DatasetSummary;
 const progressFile = `${args.file}.progress.json`;
 
-// Resume if there's progress for this same dataset; otherwise start fresh.
+// Which workspace we're sending to: a short hash of the address and API key (the key
+// itself is never written to disk). Progress only counts for the SAME destination:
+// sending the dataset to a different workspace starts from the beginning.
+const destination = createHash('sha256').update(`${conn.apiUrl}|${conn.apiKey}`).digest('hex').slice(0, 16);
+
+// Resume if there's progress for this same dataset AND destination; otherwise start fresh.
 let progress: Progress | null = null;
 if (!args.restart && existsSync(progressFile)) {
   const saved = JSON.parse(readFileSync(progressFile, 'utf8')) as Progress;
-  if (saved.datasetEnd === summary.end && saved.totalEvents === summary.totalEvents) progress = saved;
+  const sameDataset = saved.datasetEnd === summary.end && saved.totalEvents === summary.totalEvents;
+  if (sameDataset && saved.destination === destination) progress = saved;
+  else if (sameDataset) console.log('This dataset was sent to a different workspace before; starting from the beginning for this one.');
 }
 if (progress?.finished) {
-  console.log(`This dataset was already sent (${progress.accepted.toLocaleString('en-US')} events). Use --restart to send it again — into a DIFFERENT workspace, or it will be duplicated.`);
+  console.log(`This dataset was already sent to this workspace (${progress.accepted.toLocaleString('en-US')} events). Use --restart to send it again; events already stored are recognised by their idempotency key, so nothing is duplicated.`);
   process.exit(0);
 }
 
@@ -66,7 +75,7 @@ if (!progress) {
   const cutoff = Date.now() - Number(args['stop-before']) * 60 * 1000;
   const shiftDays = Math.max(0, Math.floor((cutoff - Date.parse(summary.end)) / DAY));
   progress = {
-    datasetEnd: summary.end, totalEvents: summary.totalEvents, shiftDays, cutoff: new Date(cutoff).toISOString(),
+    datasetEnd: summary.end, destination, totalEvents: summary.totalEvents, shiftDays, cutoff: new Date(cutoff).toISOString(),
     linesDone: 0, accepted: 0, rejected: 0, skipped: 0, finished: false,
   };
 } else {
@@ -145,7 +154,9 @@ for await (const line of lines) {
   if (shifted > cutoffMs) {
     state.skipped++; // newer than the cutoff: that's live mode's part of the timeline
   } else {
-    batch.push({ ...event, occurred_at: new Date(shifted).toISOString() });
+    // The key is fixed by the event's place in the dataset, so even after a crash between
+    // TraceIQ accepting a batch and us saving progress, re-sending it can't duplicate it.
+    batch.push({ ...event, occurred_at: new Date(shifted).toISOString(), idempotency_key: `${summary.end}#${lineNumber}` });
   }
 
   if (batch.length === batchSize) {
