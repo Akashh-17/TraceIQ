@@ -50,3 +50,31 @@ export const requirePermission = (requiredPermission: Permission) => {
     next();
   };
 };
+
+/**
+ * Middleware: requirePermissionForPeople
+ * For routes that accept EITHER a person's login OR the workspace's API key (the
+ * /events read routes, after authMiddleware). A person needs the permission; the API
+ * key is the company's own service, which may read its own audit log (documented on
+ * the Connect data page), so it passes.
+ */
+export const requirePermissionForPeople = (requiredPermission: Permission) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (req.user && !req.user.permissions.includes(requiredPermission)) {
+      throw new AppError(`Forbidden: Missing required permission [${requiredPermission}]`, 403);
+    }
+    next();
+  };
+};
+
+/**
+ * Middleware: requireApiKey
+ * Only the workspace's API key may send events. A person's login token must not be
+ * able to write into the audit log (an audit log that its users can edit proves nothing).
+ */
+export const requireApiKey = (req: Request, _res: Response, next: NextFunction): void => {
+  if (req.user) {
+    throw new AppError('Events are sent with your workspace API key, not a dashboard login', 403);
+  }
+  next();
+};

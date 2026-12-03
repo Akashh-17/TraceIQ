@@ -151,6 +151,14 @@ class AuthService {
     return {
       accessToken: newAccessToken,
       refreshToken: newRefreshToken, // Will be set in new cookie
+      // Read fresh from the database, so a role changed by an admin reaches the
+      // dashboard on the next refresh instead of only after signing in again.
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        hasCompletedOnboarding: user.hasCompletedOnboarding,
+      },
     };
   }
 

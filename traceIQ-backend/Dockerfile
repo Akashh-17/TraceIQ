@@ -9,8 +9,11 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 RUN npm ci
 
-# Generate Prisma client before compiling (types depend on it)
+# Generate Prisma client before compiling (types depend on it).
+# Prisma 7 reads its settings (schema path, database URL) from prisma.config.ts,
+# so it must be copied in along with the schema.
 COPY prisma ./prisma
+COPY prisma.config.ts ./
 RUN npx prisma generate
 
 # Compile TypeScript
@@ -30,6 +33,8 @@ COPY package*.json ./
 RUN npm ci
 
 COPY prisma ./prisma
+# Without this file, `prisma migrate deploy` at start-up would not know the database URL
+COPY prisma.config.ts ./
 RUN npx prisma generate
 
 # Copy compiled output from builder
