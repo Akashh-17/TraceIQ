@@ -40,6 +40,9 @@ export const auditEventsQueue = new Queue('audit-events', {
       delay: 2000,
     },
     removeOnComplete: 100, // Keep the last 100 completed jobs for inspection
-    removeOnFail: 500,     // Keep the last 500 failed jobs for debugging
+    // Jobs that fail all 3 attempts are KEPT (not deleted), so their events can be
+    // replayed once the cause is fixed: npm run replay:failed. Failures are rare, so
+    // this costs little memory; npm run monitor shows how many there are.
+    removeOnFail: false,
   },
 });

@@ -18,6 +18,7 @@ import { queryService } from '../services/query.service';
 import { ApiResponse } from '../types/common.types';
 import { cacheService } from '../services/cache.service';
 import { eventRepository } from '../models/event.repository';
+import { csvCell } from '../utils/csv';
 
 // 503 + Retry-After: the standard HTTP way to say "busy, try again in N seconds".
 // Nothing from the request was stored, so resending it later is safe.
@@ -371,17 +372,21 @@ export class EventsController {
         return;
       }
 
+      // Same filters as the list endpoint (GET /events), so an export matches what you filtered.
       const events = await eventRepository.findMany({
         tenantId,
-        actor:    result.data.actor,
-        action:   result.data.action,
-        fromDate: result.data.from,
-        toDate:   result.data.to,
-        limit:    10000,
-        sort:     'desc',
+        actor:         result.data.actor,
+        action:        result.data.action,
+        resourceType:  result.data.resource_type,
+        resourceId:    result.data.resource_id,
+        sourceService: result.data.source_service,
+        fromDate:      result.data.from,
+        toDate:        result.data.to,
+        limit:         10000,
+        sort:          'desc',
       });
 
-      const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const escape = csvCell;
 
       const header = 'timestamp,actor,action,sourceService,resourceType,resourceId\r\n';
       const rows   = events.map(e =>

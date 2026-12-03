@@ -66,6 +66,15 @@ export const CreateEventSchema = z.object({
       `occurred_at cannot be more than ${env.maxEventAgeDays} days in the past`
     )
     .optional(),
+
+  // Optional: a unique string the SENDER chooses for this event (e.g. its own row ID).
+  // If a request times out and is sent again, the same key maps to the same event, so
+  // the retry cannot store it twice. Without a key, a retried request makes new events.
+  idempotency_key: z
+    .string()
+    .min(1, 'idempotency_key cannot be empty')
+    .max(200, 'idempotency_key can be at most 200 characters')
+    .optional(),
 });
 
 // Batch body: { "events": [ ...up to 500 events... ] }.

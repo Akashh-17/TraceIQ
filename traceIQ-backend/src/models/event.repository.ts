@@ -92,6 +92,13 @@ export class EventRepository {
     });
   }
 
+  // Attaches the AI embedding to an event that is already saved. Done as a separate,
+  // later step so a slow embedding call never delays saving the event or its alerts.
+  // updateMany with tenantId in the WHERE keeps it tenant-scoped.
+  async setEmbedding(id: string, tenantId: string, embedding: number[]): Promise<void> {
+    await prisma.auditEvent.updateMany({ where: { id, tenantId }, data: { embedding } });
+  }
+
   // SELECT one event by ID, scoped to a tenant.
   // Always includes tenantId in WHERE — tenant A cannot read tenant B's events.
   // Returns null (not an error) when not found — caller decides to 404 or not.
@@ -157,7 +164,10 @@ export class EventRepository {
       // Phase 7: sort direction is now dynamic (was hardcoded 'desc' before)
       // This uses the (tenantId, createdAt DESC) composite index for 'desc'
       // For 'asc', PostgreSQL reads the same index in reverse — still efficient
-      orderBy: { createdAt: sortDirection },
+      // id breaks ties: many events can share a timestamp (a batch import), and with
+      // ties the order — and so the page a cursor points into — wouldn't be fixed,
+      // letting rows repeat or go missing between pages.
+      orderBy: [{ createdAt: sortDirection }, { id: sortDirection }],
 
       // Fetch N rows (limit+1 is passed by the service to detect hasMore)
       take: limit,
