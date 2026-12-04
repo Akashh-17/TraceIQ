@@ -47,6 +47,10 @@ export const env = {
   // Never set it higher than the real number of hops, or clients can fake their IP.
   trustProxyHops: parseInt(process.env["TRUST_PROXY_HOPS"] ?? "0", 10),
 
+  // Optional: the email of the shared, public demo account. That account cannot change
+  // its own password or sign everyone out, so one visitor can't lock the others out.
+  demoUserEmail: process.env["DEMO_USER_EMAIL"],
+
   // Ingestion — customers may send events that happened in the past (occurred_at),
   // e.g. when replaying history or flushing a buffer. Older than this is rejected.
   maxEventAgeDays: parseInt(process.env["MAX_EVENT_AGE_DAYS"] ?? "90", 10),

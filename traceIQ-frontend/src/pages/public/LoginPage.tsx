@@ -6,6 +6,12 @@ import { useAuthStore } from '../../store/auth.store';
 import { api } from '../../api/axios';
 import { AuthLayout, AuthField, PasswordField, AuthError, authPrimaryBtn } from '../../components/auth/AuthUI';
 
+// The public demo account. The button only appears when both are set at build time
+// (in Vercel's environment variables), so the repository itself holds no credentials.
+// This account is read-only on purpose: it is public to anyone who visits the page.
+const DEMO_EMAIL    = import.meta.env.VITE_DEMO_EMAIL as string | undefined;
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD as string | undefined;
+
 export function LoginPage() {
   const navigate = useNavigate();
   const qc       = useQueryClient();
@@ -16,12 +22,11 @@ export function LoginPage() {
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signIn = async (loginEmail: string, loginPassword: string) => {
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/api/v1/auth/login', { email, password });
+      const { data } = await api.post('/api/v1/auth/login', { email: loginEmail, password: loginPassword });
       // A previous session may have expired without a logout; never show its cached data.
       qc.clear();
       setAuth(data.data.accessToken, data.data.user);
@@ -31,6 +36,11 @@ export function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void signIn(email, password);
   };
 
   return (
@@ -51,6 +61,18 @@ export function LoginPage() {
           {loading ? 'Signing in…' : <>Sign in <ArrowRight className="w-4 h-4" aria-hidden="true" /></>}
         </button>
       </form>
+
+      {DEMO_EMAIL && DEMO_PASSWORD && (
+        <div className="mt-5 border-t border-border pt-5 text-center">
+          <button type="button" disabled={loading} onClick={() => void signIn(DEMO_EMAIL, DEMO_PASSWORD)}
+            className="w-full rounded-lg border border-border px-4 py-2.5 text-[14px] font-medium text-primary transition-colors hover:bg-surface disabled:opacity-60">
+            Use the demo account
+          </button>
+          <p className="mt-2 text-[12px] text-muted">
+            Read-only workspace with sample data. No sign-up needed.
+          </p>
+        </div>
+      )}
     </AuthLayout>
   );
 }
