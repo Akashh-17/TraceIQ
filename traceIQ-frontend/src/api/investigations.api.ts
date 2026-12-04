@@ -1,4 +1,4 @@
-import { api, refreshAccessToken } from './axios';
+import { api, refreshAccessToken, API_URL } from './axios';
 import { useAuthStore } from '../store/auth.store';
 
 // ── Shapes (mirror traceIQ-backend/src/modules/ai/run.serialize.ts) ──────────────────
@@ -81,8 +81,6 @@ export const investigationsApi = {
     return data.data as InvestigationRun;
   },
 };
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 async function openStream(input: RunInput, signal?: AbortSignal, retried = false): Promise<Response> {
   const res = await fetch(`${API_URL}/api/v1/ai/investigate/stream`, {

@@ -10,7 +10,9 @@ import { isAdmin as isAdminRole } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 // Where this TraceIQ's API lives (set per deployment), so the examples are copy-paste ready.
-const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3000';
+// In production with no VITE_API_URL the API is proxied on this same domain.
+const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)
+  ?? (import.meta.env.PROD ? window.location.origin : 'http://localhost:3000');
 
 type Tab = 'curl' | 'node' | 'python';
 
