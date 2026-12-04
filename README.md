@@ -12,6 +12,25 @@ Service ──POST /api/v1/events──▶ API (202) ──▶ BullMQ queue ─�
                                                               └─ Webhook on detection
 ```
 
+## Live demo
+
+**https://trace-iq-umber.vercel.app** — open the login page and click **Use the demo account**.
+No sign-up needed. It opens a sample company (AcmeCorp) with about 54,000 audit events and
+detected incidents.
+
+- The demo account is a shared, read-only **Auditor**: you can browse the audit log, actor
+  profiles and incidents, export CSV and run the AI investigation, but you cannot manage
+  users, API keys or rules.
+- Its password cannot be changed and it cannot sign out other sessions, so visitors can't lock
+  each other out.
+- The AI investigation runs on Gemini's free tier, so it can be slow or briefly unavailable
+  when the quota is used up.
+
+**How it is deployed:** the React app is on Vercel, which also proxies `/api` to the backend,
+so the browser sees one origin. The API, worker, PostgreSQL and Redis run in Docker Compose on
+a single AWS EC2 instance, with Caddy providing automatic HTTPS. Pull requests are checked by
+GitHub Actions (tests, type-check, secret scan, Docker builds). See [`deploy/`](deploy/).
+
 ## Features
 
 - **Ingestion** — API-key authenticated, validated, processed asynchronously through a queue
