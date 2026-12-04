@@ -42,6 +42,11 @@ export const env = {
   // CORS — the origin the frontend is served from
   corsOrigin: process.env["CORS_ORIGIN"] ?? "http://localhost:5173",
 
+  // How many reverse proxies sit in front of the API. Express then reads the client IP
+  // from X-Forwarded-For, which rate limits and logs depend on. 0 = no proxy (local dev).
+  // Never set it higher than the real number of hops, or clients can fake their IP.
+  trustProxyHops: parseInt(process.env["TRUST_PROXY_HOPS"] ?? "0", 10),
+
   // Ingestion — customers may send events that happened in the past (occurred_at),
   // e.g. when replaying history or flushing a buffer. Older than this is rejected.
   maxEventAgeDays: parseInt(process.env["MAX_EVENT_AGE_DAYS"] ?? "90", 10),

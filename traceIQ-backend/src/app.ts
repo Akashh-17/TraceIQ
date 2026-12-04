@@ -24,6 +24,10 @@ import cookieParser from "cookie-parser";
 
 const app: Application = express();
 
+// Behind a reverse proxy the TCP connection comes from the proxy, not the user. Without
+// this, every user would share the proxy's IP and therefore one login rate limit.
+if (env.trustProxyHops > 0) app.set("trust proxy", env.trustProxyHops);
+
 // Secure HTTP headers
 app.use(helmet());
 
