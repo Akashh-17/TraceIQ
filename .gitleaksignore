@@ -1,0 +1,5 @@
+# Reviewed false positive, not a secret.
+# deploy/.env.example line 9 is API_DOMAIN=<public hostname>. The rule generic-api-key
+# matched because the variable name contains "API" and the value looks random. The value
+# is the server's public sslip.io hostname, which is visible to anyone who visits the site.
+3974d390770f2da93e1fee59be1b20c9e00d72b5:deploy/.env.example:generic-api-key:9

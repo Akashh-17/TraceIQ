@@ -1,0 +1,139 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# PRODUCTION stack for one small Linux server (AWS EC2, 2 GB RAM).
+#
+# How it differs from the root docker-compose.yml (local development):
+#   - Only Caddy publishes ports (80 and 443). Postgres, Redis and the API are
+#     reachable only on the private Docker network, never from the internet.
+#   - Caddy gets a free Let's Encrypt HTTPS certificate automatically.
+#   - Every service has a memory limit, so one runaway process cannot starve the rest.
+#   - Container logs are size-capped, so they cannot fill the disk.
+#   - The worker waits until the API is healthy. The API runs the database migrations
+#     at start-up, so a healthy API means the tables exist.
+#   - There is no frontend here: Vercel serves it.
+#
+# Each backend service has BOTH `build:` and `image:`.
+#   Now:   `docker compose build` builds on this server.
+#   Later: CI pushes the image to a registry and the server only runs
+#          `docker compose pull`. This file does not need to change for that.
+#
+# Run from this folder on the server:
+#   docker compose -f docker-compose.prod.yml up -d --build
+# ─────────────────────────────────────────────────────────────────────────────
+
+x-backend: &backend
+  build: ../traceIQ-backend
+  image: ghcr.io/akashh-17/traceiq-backend:${IMAGE_TAG:-latest}
+  env_file: .env
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+
+  caddy:
+    image: caddy:2-alpine
+    # The ONLY service reachable from the internet.
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Keep the certificates, or Let's Encrypt rate limits bite after a rebuild
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: traceiq
+      POSTGRES_USER: postgres
+      # Required, with no default: Compose refuses to start without it
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    # Small-server tuning: Postgres defaults assume far more RAM than we have
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d traceiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 300m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  redis:
+    image: redis:7-alpine
+    # appendonly: queued jobs survive a restart.
+    # noeviction: when memory is full, refuse new writes instead of silently
+    #             dropping queued jobs (BullMQ requires this).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "100mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  api:
+    <<: *backend
+    environment:
+      # Built from .env values so containers reach each other by service name
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/traceiq
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+      # One proxy (Caddy) sits in front of the API
+      TRUST_PROXY_HOPS: "1"
+      # Keep Node's memory use inside the container limit
+      NODE_OPTIONS: --max-old-space-size=300
+    # The image's default command runs `prisma migrate deploy`, then starts the API
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s   # migrations run before the server starts
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 450m
+
+  worker:
+    <<: *backend
+    command: ["node", "dist/workers/index.js"]
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/traceiq
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=300
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 450m
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
