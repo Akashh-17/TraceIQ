@@ -10,6 +10,8 @@ import { rolePermissionsMap } from '../types/rbac.types';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { hashApiKey } from '../utils/hash.utils';
+import { isDemoAccount } from '../utils/demo-account';
+import { env } from '../config/env';
 
 /**
  * Hashes a refresh token for safe database storage.
@@ -178,6 +180,11 @@ class AuthService {
    * Revokes all refresh sessions for a user.
    */
   async logoutAll(userId: string) {
+    // Signing out "everywhere" on the shared demo account would log out every other visitor.
+    const user = await userRepository.findById(userId);
+    if (user && isDemoAccount(user.email, env.demoUserEmail)) {
+      throw new AppError('The demo account is shared, so it cannot sign out everywhere.', 403);
+    }
     await refreshSessionRepository.revokeAllUserSessions(userId);
   }
 
@@ -187,6 +194,11 @@ class AuthService {
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
     const user = await userRepository.findById(userId);
     if (!user) throw new AppError('User not found', 404);
+
+    // Every visitor of the live demo shares this account; a changed password would lock the rest out.
+    if (isDemoAccount(user.email, env.demoUserEmail)) {
+      throw new AppError('The demo account is shared, so its password cannot be changed.', 403);
+    }
 
     const isMatch = await verifyPassword(currentPassword, user.password);
     if (!isMatch) throw new AppError('Current password is incorrect', 400);
