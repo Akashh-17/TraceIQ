@@ -1,7 +1,14 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/auth.store';
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+// Where the browser sends API calls.
+//  - Set VITE_API_URL to call a specific server (the local Docker setup does this).
+//  - Otherwise, a production build calls its OWN origin ('' = relative URLs) and Vercel
+//    forwards /api/* to the backend (see vercel.json). Same origin means the
+//    sameSite=strict refresh cookie is sent and no CORS preflight is needed.
+//  - Otherwise (npm run dev), the local backend.
+export const API_URL: string =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:3000');
 
 export const api = axios.create({
   baseURL: API_URL,
